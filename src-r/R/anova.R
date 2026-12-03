@@ -22,6 +22,9 @@
 
 # drop1(scope = ~.) が各項の Type III 平方和を返す。誤差行を足し、summary(aov) と
 # 同じ列名・行構成へ揃えることで .AnovaParsed を between / within で共用する。
+# 項 j について、全項入りモデルの残差平方和を RSS_full、項 j の列だけ除いたものを RSS_(−j) として
+#   SS_j = RSS_(−j) − RSS_full,    MS = SS / Df,    F_j = MS_j / MS_誤差  ~  F(Df_j, Df_誤差)
+# 誤差行は SS = RSS_full、Df = n − (推定した係数の数)。
 .TypeIIITable <- function(fit) {
   dropped <- drop1(fit, scope = ~., test = "F")
   terms <- setdiff(rownames(dropped), "<none>")
@@ -90,6 +93,11 @@
   "一部の被験者で条件の観測が1つずつ揃っていないため、平方和は解釈できません"
 }
 
+# 反復測定の分散分析。総平方和を被験者間の層と、効果ごとの「効果 × 被験者」層へ分解する:
+#   SS_total = SS_被験者 + Σ_効果 ( SS_効果 + SS_効果×被験者 )
+# 各効果の F は、その効果自身の誤差項 (効果 × 被験者の交互作用) を分母にとる:
+#   F_効果 = (SS_効果 / Df_効果) / (SS_効果×被験者 / Df_効果×被験者)
+# 球面性の補正 (Greenhouse–Geisser 等) は行わない。
 .AnovaWithin <- function(df, dependent, subject, within_factors) {
   for (f in within_factors) df[[f]] <- as.factor(df[[f]])
   df[[subject]] <- as.factor(df[[subject]])

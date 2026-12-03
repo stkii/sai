@@ -1,4 +1,9 @@
-# type = 2 は歪度 G1・尖度 G2。psych の既定は type = 3 で値が変わる。
+# 変数ごとに欠測を除いた n 個の値 x で計算する。m_k = Σ(xᵢ − x̄)ᵏ / n とおくと、
+#   平均   x̄ = Σxᵢ / n
+#   標準偏差 s = √( Σ(xᵢ − x̄)² / (n − 1) )          (不偏分散の平方根)
+#   歪度   G1 = g1 · √(n(n − 1)) / (n − 2),    g1 = m3 / m2^(3/2)
+#   尖度   G2 = (n − 1) / ((n − 2)(n − 3)) · ((n + 1) · g2 + 6),    g2 = m4 / m2² − 3
+# type = 2 は上の G1・G2 (標本サイズで補正した不偏推定量)。psych の既定は type = 3 で値が変わる。
 # 0行/全欠測では psych が列名を改名するため、名前は colnames(df) から取り位置で引く。
 .Describe <- function(df, include_skewness = FALSE, include_kurtosis = FALSE) {
   d <- suppressWarnings(suppressMessages(psych::describe(df, type = 2)))
