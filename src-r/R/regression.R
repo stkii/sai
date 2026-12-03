@@ -3,6 +3,11 @@
   gsub(":", " × ", s, fixed = TRUE)
 }
 
+# 重回帰 (最小二乗法)。n 観測、切片を含む p 個の係数 β に対し
+#   y = Xβ + ε,    β̂ = (XᵀX)⁻¹ Xᵀ y
+#   RSS = Σ(yᵢ − ŷᵢ)²,    σ̂² = RSS / (n − p)
+#   SE(β̂ⱼ) = σ̂ · √[(XᵀX)⁻¹]ⱼⱼ,    t = β̂ⱼ / SE(β̂ⱼ)  ~  t(n − p)
+# 交互作用項 xₐ:x_b は列 xₐ · x_b (積) を X に加えたもの。
 .Regression <- function(df, dependent, all_interactions, interactions) {
   predictors <- setdiff(colnames(df), dependent)
   terms <- sprintf("`%s`", predictors)
@@ -47,7 +52,10 @@
       sprintf("%s%s", .FmtP(p), .Stars(p))
     )
   }
-  # モデル適合度は統計量を列に取った横一行のテーブルにする
+  # モデル適合度は統計量を列に取った横一行のテーブルにする。TSS = Σ(yᵢ − ȳ)² として
+  #   R²      = 1 − RSS / TSS
+  #   調整済み R² = 1 − (1 − R²)(n − 1) / (n − p)
+  #   F       = ((TSS − RSS) / (p − 1)) / (RSS / (n − p))  ~  F(p − 1, n − p)
   fstat <- s$fstatistic
   fit_headers <- c("R²", "調整済みR²", "残差標準誤差")
   fit_cells <- list(.FmtNum(s$r.squared), .FmtNum(s$adj.r.squared), .FmtNum(s$sigma))

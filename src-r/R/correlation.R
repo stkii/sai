@@ -1,3 +1,11 @@
+# 相関係数 (対象 n 組の (x, y)):
+#   Pearson   r = Σ(xᵢ − x̄)(yᵢ − ȳ) / √( Σ(xᵢ − x̄)² · Σ(yᵢ − ȳ)² )
+#   Spearman  ρ = x, y を順位 (同順位は平均順位) に置き換えた Pearson の r
+#   Kendall   τ_b = (C − D) / √( (n₀ − n_x)(n₀ − n_y) )
+#             C, D = 一致・不一致ペア数、n₀ = n(n − 1)/2、n_x, n_y = x, y の同順位ペア数
+# p 値は H₀: 無相関 の両側検定。Pearson は
+#   t = r √(n − 2) / √(1 − r²)  ~  t(n − 2)
+# Spearman・Kendall は cor.test が選ぶ正確検定 (同順位なし・小標本) か正規/t 近似による。
 .Correlation <- function(df, method, use) {
   cor_mat <- cor(df, method = method, use = use)
   k <- ncol(df)
