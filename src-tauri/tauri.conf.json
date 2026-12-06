@@ -30,6 +30,7 @@
     "resources": {
       "resources/r/": "r/"
     },
+    "externalBin": ["binaries/sai-engine"],
     "targets": "all",
     "icon": [
       "icons/32x32.png",

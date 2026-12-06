@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::infra::cache::dataset_cache::DatasetCache;
+use crate::infra::engine::runner::EngineRunner;
 use crate::infra::r::runner::RRunner;
 use crate::infra::r::transformer::Transformer;
 use crate::infra::reader::spss::SavReader;
@@ -18,6 +19,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(history_path: PathBuf,
+               engine_path: PathBuf,
                r_dir: PathBuf)
                -> Self {
         let cache = Arc::new(DatasetCache::new());
@@ -25,7 +27,9 @@ impl AppState {
         Self { dataset: Arc::new(DatasetService::new(cache.clone(),
                                                      SavReader::new(r_dir.join("read_sav.R")),
                                                      Transformer::new(r_dir.join("transform.R")))),
-               analysis: Arc::new(AnalysisService::new(cache, RRunner::new(r_dir.join("cli.R")))),
+               analysis: Arc::new(AnalysisService::new(cache,
+                                                       EngineRunner::new(engine_path),
+                                                       RRunner::new(r_dir.join("cli.R")))),
                history: HistoryService::new(history_store) }
     }
 }
