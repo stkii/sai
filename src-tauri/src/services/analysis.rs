@@ -12,7 +12,7 @@ use crate::models::{
 
 /// C++ エンジンへ移行済みのメソッド。ここにないものは R が実行する。
 /// エンジンの失敗を R で代替することはしない (利用者に見えないまま計算の実装が替わる)。
-const ENGINE_METHODS: &[&str] = &["describe"];
+const ENGINE_METHODS: &[&str] = &["describe", "correlation"];
 
 pub struct AnalysisService {
     cache: Arc<DatasetCache>,
@@ -101,7 +101,7 @@ mod tests {
     use crate::infra::engine::runner::engine_path;
 
     #[test]
-    fn describe_runs_on_the_engine_without_r() {
+    fn migrated_methods_run_on_the_engine_without_r() {
         let cache = Arc::new(DatasetCache::new());
         let key = "test".to_string();
         cache.insert(key.clone(), table());
@@ -118,7 +118,16 @@ mod tests {
                    ["a", "2", "2.5", "2.121", "1", "2.5", "4"]);
         assert_eq!(result.n, Some(2));
 
-        assert!(service.run(Some(&key), "correlation", &["a".into()], None)
+        let result = service.run(Some(&key),
+                                 "correlation",
+                                 &["a".into(), "b".into()],
+                                 Some(json!({"method": "pearson", "na": "pairwise.complete.obs"})))
+                            .unwrap();
+        assert_eq!(result.sections[0].table.rows[0], ["a", "—", "1"]);
+        assert_eq!(result.sections[0].table.note.as_deref(),
+                   Some("*** p < .001, ** p < .01, * p < .05"));
+
+        assert!(service.run(Some(&key), "regression", &["a".into()], None)
                        .unwrap_err()
                        .contains("Rscript"));
     }

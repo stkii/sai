@@ -10,7 +10,9 @@ add_library(sai_core STATIC
   src/common/format.cpp
   src/common/table.cpp
   src/engine.cpp
+  src/methods/correlation.cpp
   src/methods/describe.cpp
+  src/stats/correlation.cpp
   src/stats/descriptive.cpp
 )
 target_include_directories(sai_core PUBLIC include)

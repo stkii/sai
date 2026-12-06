@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "sai/common/table.hpp"
+#include "sai/methods/correlation.hpp"
 #include "sai/methods/describe.hpp"
 
 namespace sai {
@@ -14,7 +15,14 @@ namespace {
 
 using nlohmann::json;
 using Rows = std::vector<std::vector<std::optional<std::string>>>;
+using Method = json (*)(const std::vector<NumericColumn>&, std::size_t, const json&);
 
+Method FindMethod(const json& name) {
+    if (name == "describe") return RunDescribe;
+    if (name == "correlation") return RunCorrelation;
+    throw std::runtime_error("未対応の分析メソッド: " +
+                             (name.is_string() ? name.get<std::string>() : name.dump()));
+}
 
 const json& Field(const json& request, const char* key) {
     const auto found = request.find(key);
@@ -62,11 +70,7 @@ Rows ParseRows(const json& input) {
 
 nlohmann::json Run(const nlohmann::json& request) {
     if (!request.is_object()) throw std::runtime_error("入力がオブジェクトではありません");
-    const json& method = Field(request, "method");
-    if (!method.is_string() || method.get<std::string>() != "describe") {
-        throw std::runtime_error("未対応の分析メソッド: " +
-                                 (method.is_string() ? method.get<std::string>() : method.dump()));
-    }
+    const Method method = FindMethod(Field(request, "method"));
 
     const std::vector<std::string> headers = ParseHeaders(Field(request, "headers"));
     const Rows rows = ParseRows(Field(request, "rows"));
@@ -76,7 +80,7 @@ nlohmann::json Run(const nlohmann::json& request) {
 
     json result;
     try {
-        result = RunDescribe(columns, rows.size(), options);
+        result = method(columns, rows.size(), options);
     } catch (const std::exception& e) {
         // 数値化の失敗は後続のエラーの原因になりうるため、メッセージに添える。
         throw std::runtime_error(MergeNotes({e.what(), coercion}));

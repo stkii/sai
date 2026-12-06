@@ -70,7 +70,7 @@ write_lines(c("[", paste(coerce_rows, collapse = ",\n"), "]"), "coerce.json")
 
 # ---- 記述統計 (cli.R の実行結果) --------------------------------------------
 
-request <- function(columns, options = NULL, rows = NULL) {
+request <- function(columns, options = NULL, rows = NULL, method = "describe") {
   headers <- names(columns)
   if (is.null(rows)) {
     n <- if (length(columns) == 0) 0 else length(columns[[1]])
@@ -79,7 +79,7 @@ request <- function(columns, options = NULL, rows = NULL) {
     }))
   }
   if (is.null(options)) options <- setNames(list(), character(0))
-  list(method = "describe", headers = as.list(headers), rows = rows, options = options)
+  list(method = method, headers = as.list(headers), rows = rows, options = options)
 }
 
 chr <- function(x) {
@@ -147,11 +147,128 @@ run_cli <- function(input) {
   sprintf('"error":%s', to_json(sub(prefix, "", line, fixed = TRUE)))
 }
 
-case_rows <- vapply(names(cases), function(name) {
-  sprintf('{"name":%s,"input":%s,%s}', to_json(name), to_json(cases[[name]]), run_cli(cases[[name]]))
-}, character(1))
-write_lines(c("[", paste(case_rows, collapse = ",\n"), "]"), "describe_cases.json")
+write_cases <- function(cases, name) {
+  rows <- vapply(names(cases), function(case) {
+    sprintf('{"name":%s,"input":%s,%s}', to_json(case), to_json(cases[[case]]), run_cli(cases[[case]]))
+  }, character(1))
+  write_lines(c("[", paste(rows, collapse = ",\n"), "]"), name)
+}
+write_cases(cases, "describe_cases.json")
+# ---- 相関 (cor.test) --------------------------------------------------------
+
+# cor.test は標本が小さいと順位相関を正確検定に切り替えるため、exact = FALSE で
+# t 近似 (Spearman) と正規近似 (Kendall) に固定する。
+set.seed(20261207)
+
+with_missing <- function(x, count) {
+  x[sample(length(x), count)] <- NA
+  x
+}
+likert_x <- sample(1:5, 120, TRUE)
+likert_y <- pmin(5, pmax(1, likert_x + sample(-2:2, 120, TRUE)))
+base_x <- rnorm(60)
+pairs <- list(
+  small_no_ties = list(x = 1:7, y = c(2, 1, 4, 3, 7, 5, 6)),
+  small_ties = list(x = c(1, 1, 1, 2, 2, 3, 4, 4, 4, 5), y = c(1, 2, 2, 2, 3, 3, 3, 4, 5, 5)),
+  n3 = list(x = c(1, 2, 4), y = c(3, 1, 7)),
+  negative = list(x = 1:12, y = c(12, 11, 9, 10, 8, 6, 7, 4, 5, 3, 1, 2)),
+  likert = list(x = likert_x, y = likert_y),
+  continuous = list(x = base_x, y = 0.4 * base_x + rnorm(60)),
+  strong = list(x = base_x, y = base_x + rnorm(60, sd = 0.05)),
+  pairwise_missing = list(x = with_missing(rnorm(40), 7), y = with_missing(rnorm(40), 5)),
+  large_offset = list(x = 1e9 + base_x, y = 1e9 + 0.3 * base_x + rnorm(60))
+)
+correlation_rows <- unlist(lapply(names(pairs), function(name) {
+  # JSON への書き出しで有効桁が落ちるため、C++ のテストが読むのと同じ値で検定する。
+  x <- jsonlite::fromJSON(to_json(as.numeric(pairs[[name]]$x)))
+  y <- jsonlite::fromJSON(to_json(as.numeric(pairs[[name]]$y)))
+  vapply(c("pearson", "spearman", "kendall"), function(method) {
+    test <- cor.test(x, y, method = method, exact = FALSE)
+    to_json(list(
+      name = name, method = method, x = x, y = y, n = sum(complete.cases(x, y)),
+      r = unname(test$estimate), p = test$p.value
+    ))
+  }, character(1))
+}))
+
+# t 分布の両側確率。小さい p、大きい自由度、星の閾値の付近を含める。
+grid <- expand.grid(
+  r = c(0, 1e-12, 1e-6, 0.001, 0.05, 0.3, 0.7, 0.95, 0.999999, -0.5),
+  n = c(3, 4, 5, 10, 30, 101, 1000, 100000, 10000000)
+)
+at_threshold <- expand.grid(alpha = c(0.05, 0.01, 0.001), n = c(5, 30, 1000))
+critical <- qt(at_threshold$alpha / 2, at_threshold$n - 2, lower.tail = FALSE)
+grid <- rbind(
+  grid,
+  data.frame(r = critical / sqrt(critical^2 + at_threshold$n - 2), n = at_threshold$n)
+)
+t_value <- grid$r * sqrt((grid$n - 2) / (1 - grid$r^2))
+grid$p <- 2 * pt(abs(t_value), grid$n - 2, lower.tail = FALSE)
+significance_rows <- vapply(seq_len(nrow(grid)), function(i) to_json(as.list(grid[i, ])), character(1))
+
+write_lines(
+  c(
+    '{"pairs":[', paste(correlation_rows, collapse = ",\n"),
+    '],"significance":[', paste(significance_rows, collapse = ",\n"), "]}"
+  ),
+  "correlation.json"
+)
+
+# ---- 相関 (cli.R の実行結果) ------------------------------------------------
+
+# cli.R の順位相関は、同順位がなく標本が小さいと正確検定を使い、C++ の近似検定と
+# 星が一致しない。Spearman と Kendall の例は、同順位のあるデータに限る。
+corr <- function(columns, method = NULL, na = NULL, rows = NULL) {
+  options <- c(
+    if (!is.null(method)) list(method = method),
+    if (!is.null(na)) list(na = na)
+  )
+  request(columns, if (length(options) > 0) options, rows, method = "correlation")
+}
+items <- setNames(lapply(1:5, function(j) {
+  base <- rep(1:5, 24)
+  x <- as.character(pmin(5, pmax(1, base + sample(-j:j, 120, TRUE))))
+  x
+}), paste0("q", 1:5))
+gaps <- items
+for (j in seq_along(gaps)) gaps[[j]][sample(120, 3 * j)] <- ""
+measures <- list(x = chr(rnorm(30, 50, 10)), y = chr(rnorm(30)), z = chr(rexp(30)))
+measures$y <- chr(as.numeric(measures$x) / 20 + as.numeric(measures$y))
+
+correlation_cases <- list(
+  default_options = corr(measures),
+  constant_column = corr(list(x = c("1", "2", "3", "4"), c = rep("0.1", 4), y = c("2", "1", "4", "3"))),
+  constant_column_pairwise = corr(
+    list(x = c("1", "2", "3", "4"), c = rep("7", 4)), "pearson", "pairwise.complete.obs"
+  ),
+  perfect = corr(list(x = c("1", "2", "3", "4", "5"), y = c("5", "4", "3", "2", "1"))),
+  positive_infinity = corr(list(x = c("1", "2", "Inf", "4"), y = c("2", "1", "4", "3"))),
+  short_rows = corr(
+    list(x = NA, y = NA), na = "pairwise.complete.obs",
+    rows = list(list("1", "5"), list("2"), list("3", "7"), list(NULL, "8"), list("5", "6"))
+  ),
+  pairwise_too_few = corr(
+    list(x = c("1", "2", "", ""), y = c("", "3", "4", "5")), na = "pairwise.complete.obs"
+  ),
+  listwise_too_few = corr(list(x = c("1", "2", "", "4"), y = c("1", "", "3", "5"))),
+  non_numeric = corr(list(x = c("1", "2", "abc", "4", "5"), y = c("2", "1", "4", "3", "5"))),
+  non_numeric_error = corr(list(x = c("1", "2", "3", "4"), g = c("a", "b", "a", "b"))),
+  one_variable = corr(list(x = c("1", "2", "3"))),
+  one_variable_bad_method = corr(list(x = c("1", "2", "3")), "bogus"),
+  bad_method = corr(measures, "bogus", "all.obs"),
+  bad_missing = corr(measures, "pearson", "all.obs")
+)
+for (method in c("pearson", "spearman", "kendall")) {
+  for (na in c("complete.obs", "pairwise.complete.obs")) {
+    mode <- if (na == "complete.obs") "listwise" else "pairwise"
+    correlation_cases[[paste("complete", method, mode, sep = "_")]] <- corr(items, method, na)
+    correlation_cases[[paste("missing", method, mode, sep = "_")]] <- corr(gaps, method, na)
+  }
+}
+write_cases(correlation_cases, "correlation_cases.json")
+
 cat(sprintf(
-  "fmt_num: %d, coerce: %d, describe: %d\n",
-  length(values), length(strings), length(cases)
+  "fmt_num: %d, coerce: %d, describe: %d, correlation: %d + %d, correlation cases: %d\n",
+  length(values), length(strings), length(cases), length(correlation_rows), nrow(grid),
+  length(correlation_cases)
 ))

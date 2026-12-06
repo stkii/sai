@@ -1,4 +1,4 @@
-foreach(name coerce descriptive describe format)
+foreach(name coerce correlation correlation_method descriptive describe format)
   add_executable(test_${name} test_${name}.cpp)
   target_link_libraries(test_${name} PRIVATE sai_core)
   target_compile_definitions(test_${name} PRIVATE
