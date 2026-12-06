@@ -1,0 +1,157 @@
+# C++ エンジンのテストが参照する期待値を、R 実装 (src-r/) の実際の出力から作る。
+# C++ のテストは生成済みの fixtures/ を読むだけで、R を必要としない。
+#
+# 使い方 (リポジトリルートから。R_LIBS には jsonlite / psych / EFAtools / smacof が
+# 入ったライブラリを指定する):
+#   R_LIBS=<library path> Rscript --vanilla src-cpp/tests/generate_r_fixtures.R
+
+script_path <- sub("--file=", "", grep("--file=", commandArgs(FALSE), value = TRUE)[1])
+tests_dir <- dirname(normalizePath(script_path))
+r_root <- normalizePath(file.path(tests_dir, "..", "..", "src-r"))
+fixtures <- file.path(tests_dir, "fixtures")
+source(file.path(r_root, "R", "common.R"))
+set.seed(20261204)
+
+to_json <- function(x) {
+  as.character(jsonlite::toJSON(x, auto_unbox = TRUE, na = "null", null = "null", digits = NA))
+}
+
+write_lines <- function(lines, name) {
+  con <- file(file.path(fixtures, name), "wb")
+  on.exit(close(con))
+  writeLines(enc2utf8(lines), con, useBytes = TRUE)
+}
+
+# ---- 表示用の数値整形 (.FmtNum) --------------------------------------------
+
+signs <- function(x) x * sample(c(-1, 1), length(x), replace = TRUE)
+values <- c(
+  0, -0, 1, -1, 2.5, 100000, 123456.7, 99995, 99994.999, 9999.5, 9999.4999, 10000.5,
+  999.95, 99.995, 9.9995, 0.99995, 0.099995, 0.0099995, 0.00099995, 9.9995e-5,
+  0.0001, 0.00012345, 0.000099999, 1e-5, 1e-20, 4.774e-16, -2.00004, 1 / 3, 2 / 3,
+  1.0005, 2.0005, 1.0625, 2.1875, 0.12345, 12.345, 1000000000000002, 1e15, 1e22,
+  -1e22, 1e100, 1e-100, Inf, -Inf, NaN,
+  signs(10^runif(1200, -9, 12)),
+  # 4 桁目の直後が 5 になる値 (丸めの境界)
+  signs((sample(1000:9999, 800, TRUE) + 0.5) * 10^sample(-7:6, 800, TRUE)),
+  # 2 進数で正確に表せる中間値
+  signs(sample(1:200000, 600, TRUE) / sample(c(8, 16, 32, 64, 128), 600, TRUE)),
+  # 桁が繰り上がる付近
+  signs(10^sample(-6:12, 400, TRUE) * runif(400, 0.9999, 1.0001))
+)
+write_lines(
+  sprintf("%s\t%s", sprintf("%.17g", values), vapply(values, .FmtNum, character(1))),
+  "fmt_num.tsv"
+)
+
+# ---- 数値化 (.CoerceNumeric) -----------------------------------------------
+
+# "0x." と "0x.p1" は数字が 1 つもないのに 0 になるため、意図して含めない。
+# 非 ASCII の空白と、半角の空白・タブ・改行以外だけのセルは、R と扱いが違うものを含めない。
+strings <- c(
+  "1", " 1 ", "\t5\n", "\r5\r", "\v5", "\f5", "5\v", "", " ", "  \t ",
+  "+5", "-5", "++5", "+-5", "- 5", "5 5", ".5", "5.", "1.e3", ".e3", ".", "+.", "e1",
+  "1e", "1e+", "1e3", "1E-3", "1ee5", "1e5.5", "1..2", "1d3", "1L", "00012", "1_000",
+  "1,000", "5%", "abc", "TRUE", "NA", "NA_real_", "NaN", "-NaN", "nan(1)", "inf(1)",
+  "Inf", "+Inf", "-inf", "iNf", "infinity", "INFINITY", "infinit", "infinityx",
+  "1e999", "-1e999", "1e-999", "0.1", "3.14159265358979", "-0",
+  "0x1A", "-0x10", "0X1Ap-1", "0x1.8", "0x1.8p1", "0x.8p1", "0x1.", "0x", "0xg",
+  "0x1p", "0x1p+", "0b1", "\uff11\uff12",
+  "5\u3000", "5\u00a0", "\u00a05", "\u00a0", "5 \u3000 ", "5\u3000x",
+  "Inf\u3000", "0x1A\u3000", "5\u2007", "5\u200b",
+  "5\u202f", "5\ufeff", "5\u0085"
+)
+coerce_rows <- vapply(strings, function(s) {
+  z <- .CoerceNumeric(s)
+  value <- if (is.na(z$values)) "null" else to_json(sprintf("%.17g", z$values))
+  sprintf('{"input":%s,"value":%s,"failed":%s}', to_json(s), value, tolower(z$failed > 0))
+}, character(1))
+write_lines(c("[", paste(coerce_rows, collapse = ",\n"), "]"), "coerce.json")
+
+# ---- 記述統計 (cli.R の実行結果) --------------------------------------------
+
+request <- function(columns, options = NULL, rows = NULL) {
+  headers <- names(columns)
+  if (is.null(rows)) {
+    n <- if (length(columns) == 0) 0 else length(columns[[1]])
+    rows <- lapply(seq_len(n), function(i) lapply(unname(columns), function(col) {
+      if (is.na(col[[i]])) NULL else col[[i]]
+    }))
+  }
+  if (is.null(options)) options <- setNames(list(), character(0))
+  list(method = "describe", headers = as.list(headers), rows = rows, options = options)
+}
+
+chr <- function(x) {
+  ifelse(is.na(x), NA_character_, trimws(format(x, digits = 15, scientific = FALSE, trim = TRUE)))
+}
+shape <- list(extras = list(skewness = TRUE, kurtosis = TRUE))
+sorted <- function(mode) list(sort = mode, extras = list(skewness = TRUE, kurtosis = TRUE))
+ties <- list(
+  a = c("1", "2", "3"), b = c("2", "3", "4"), c = c("3", "2", "1"),
+  d = c("", "", ""), e = c("4", "3", "2"), f = c("9", "9", "9")
+)
+likert <- setNames(lapply(1:6, function(j) {
+  x <- as.character(sample(1:5, 200, TRUE))
+  x[sample(200, j - 1)] <- ""
+  x
+}), paste0("q", 1:6))
+
+cases <- list(
+  basic = request(list(x = c("1", "2", "3", "4"), y = c("2", "4", "6", "8"))),
+  shape_both = request(list(x = c("1", "2", "3", "4", "10"), y = c("2", "4", "6", "8", "10")), shape),
+  skewness_only = request(list(x = c("1", "2", "3", "4", "10")), list(extras = list(skewness = TRUE))),
+  kurtosis_only = request(list(x = c("1", "2", "3", "4", "10")), list(extras = list(kurtosis = TRUE))),
+  missing_and_short_rows = request(
+    list(x = NA, y = NA), shape,
+    rows = list(list("1", "5"), list("", "6"), list(NULL, "7"), list("4"), list("9", "   "))
+  ),
+  non_numeric = request(list(x = c("1", "abc", "3", "NaN", "NA"), y = c("1,000", "2", "3", "4", "5"))),
+  sort_desc_ties = request(ties, sorted("mean_desc")),
+  sort_asc_ties = request(ties, sorted("mean_asc")),
+  sort_default = request(ties, sorted("default")),
+  all_missing = request(list(x = c("", "")), shape),
+  n1 = request(list(x = "5"), shape),
+  n2 = request(list(x = c("1", "2")), shape),
+  n3 = request(list(x = c("1", "2", "4")), shape),
+  n4 = request(list(x = c("1", "2", "4", "8")), shape),
+  constant = request(list(x = rep("3", 5), y = rep("0.1", 5)), shape),
+  zero_rows = request(list(x = character(0), y = character(0)), shape, rows = list()),
+  large_values = request(list(x = c("123456", "234567", "345678", "456789")), shape),
+  positive_infinity = request(list(x = c("1", "2", "Inf", "4")), shape),
+  negative_infinity = request(list(x = c("-Inf", "2", "3", "4")), shape),
+  both_infinities = request(list(x = c("-Inf", "Inf", "3", "4")), shape),
+  likert = request(likert, shape),
+  continuous = request(list(x = chr(rnorm(100, 50, 10)), y = chr(rexp(100))), shape),
+  large_offset = request(list(x = chr(1e9 + rnorm(50))), shape),
+  unknown_sort = request(list(x = c("1", "abc")), list(sort = "bogus")),
+  no_variables = request(setNames(list(), character(0)), rows = list())
+)
+
+run_cli <- function(input) {
+  in_path <- tempfile(fileext = ".json")
+  out_path <- tempfile(fileext = ".json")
+  writeLines(enc2utf8(to_json(input)), in_path, useBytes = TRUE)
+  log <- suppressWarnings(system2(
+    file.path(R.home("bin"), "Rscript"),
+    c("--vanilla", shQuote(file.path(r_root, "cli.R")), shQuote(in_path), shQuote(out_path)),
+    stdout = TRUE, stderr = TRUE
+  ))
+  status <- attr(log, "status")
+  if (is.null(status)) {
+    return(sprintf('"output":%s', paste(readLines(out_path, encoding = "UTF-8"), collapse = "")))
+  }
+  prefix <- "R 実行エラー: "
+  line <- grep(prefix, log, value = TRUE, fixed = TRUE)
+  if (length(line) != 1) stop("cli.R が想定外の失敗をしました: ", paste(log, collapse = "\n"))
+  sprintf('"error":%s', to_json(sub(prefix, "", line, fixed = TRUE)))
+}
+
+case_rows <- vapply(names(cases), function(name) {
+  sprintf('{"name":%s,"input":%s,%s}', to_json(name), to_json(cases[[name]]), run_cli(cases[[name]]))
+}, character(1))
+write_lines(c("[", paste(case_rows, collapse = ",\n"), "]"), "describe_cases.json")
+cat(sprintf(
+  "fmt_num: %d, coerce: %d, describe: %d\n",
+  length(values), length(strings), length(cases)
+))
