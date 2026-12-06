@@ -95,7 +95,10 @@
   if (is.null(x) || length(x) == 0) return("NA")
   if (is.na(x)) return("NA")
   if (x != 0 && abs(x) < 1e-4) return(formatC(x, digits = 4, format = "g"))
-  trimws(formatC(x, digits = 4, format = "fg"))
+  # formatC(format = "fg") は、丸めで桁が繰り上がる負の値の符号を落とすことがある
+  # (-99.996 が "100" になる)。絶対値を整形してから符号を付ける。
+  s <- trimws(formatC(abs(x), digits = 4, format = "fg"))
+  if (x < 0) paste0("-", s) else s
 }
 
 # p値の表示 (regression / anova 共用)。3桁固定で、p < .001 は "< 0.001" を返す。

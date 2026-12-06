@@ -24,6 +24,15 @@ test_that(".FmtNum は有効4桁で整形し、大きな値でも指数表記に
   expect_identical(.FmtNum(NULL), "NA")
 })
 
+test_that(".FmtNum は丸めで桁が繰り上がる負の値の符号を落とさない", {
+  expect_identical(.FmtNum(-99.996), "-100")
+  expect_identical(.FmtNum(-999.96), "-1000")
+  expect_identical(.FmtNum(-99997), "-100000")
+  expect_identical(.FmtNum(-9.9996), "-10")
+  expect_identical(.FmtNum(99.996), "100")
+  expect_identical(.FmtNum(-Inf), "-Inf")
+})
+
 test_that(".FmtNum は整数を整数のまま返す (自由度・度数の表示)", {
   expect_identical(.FmtNum(0), "0")
   expect_identical(.FmtNum(2), "2")
