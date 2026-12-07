@@ -1,6 +1,10 @@
 # Build
+build/
 dist/
 *.tsbuildinfo
+
+# Cache
+.cache/
 
 # Claude
 .claude/
@@ -14,8 +18,8 @@ src-r/data/
 
 # Docs
 docs/llms-txt/
-docs/misc/
 docs/third-party/
+docs/refs/
 
 # Logs
 logs/

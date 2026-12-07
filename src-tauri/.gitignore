@@ -10,3 +10,6 @@
 /resources/r/*
 /resources/r/.*
 !/resources/r/.gitkeep
+
+# Analysis engine sidecar (built from src-cpp/ by build.rs)
+/binaries/

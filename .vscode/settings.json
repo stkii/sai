@@ -5,6 +5,10 @@
   "[typescript]": {
     "editor.defaultFormatter": "biomejs.biome"
   },
+  "cmake.sourceDirectory": "${workspaceFolder}/src-cpp",
+  "C_Cpp.default.compileCommands": "${workspaceFolder}/build/compile_commands.json",
+  "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+  "C_Cpp.default.cppStandard": "c++20",
   "editor.codeActionsOnSave": {
     "source.organizeImports.biome": "explicit",
     "source.fixAll.biome": "explicit"
@@ -15,5 +19,7 @@
   "files.trimTrailingWhitespace": true,
   "rust-analyzer.checkOnSave": false,
   "rust-analyzer.files.exclude": ["**/target/**"],
-  "rust-analyzer.linkedProjects": ["src-tauri/Cargo.toml"],
+  "rust-analyzer.linkedProjects": [
+    "src-tauri/Cargo.toml"
+  ],
 }

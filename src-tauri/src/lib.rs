@@ -20,7 +20,8 @@ pub fn run() {
                                  let history_path = data_dir.join("history.jsonl");
                                  let r_dir = infra::r::runner::script_directory(&app.path().resource_dir()?,
                                                                                 tauri::is_dev());
-                                 app.manage(AppState::new(history_path, r_dir));
+                                 let engine_path = infra::engine::runner::engine_path(tauri::is_dev())?;
+                                 app.manage(AppState::new(history_path, engine_path, r_dir));
                                  Ok(())
                              })
                              .invoke_handler(tauri::generate_handler![commands::dataset::get_sheets,

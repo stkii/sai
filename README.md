@@ -3,10 +3,10 @@
 <p align="center">
   <a href="https://www.typescriptlang.org" target="_blank"><img src="https://img.shields.io/badge/TypeScript-v7-3178C6.svg?logo=typescript&logoColor=3178C6&labelColor=white&style=flat" alt="TypeScript-Badge"></a>
   <a href="https://www.rust-lang.org" target="_blank"><img src="https://img.shields.io/badge/Rust-1.96.1+-CE412B.svg?logo=rust&logoColor=CE412B&labelColor=white&style=flat" alt="Rust-Badge"></a>
+  <a href="https://isocpp.org" target="_blank"><img src="https://img.shields.io/badge/C%2B%2B-20-00599C.svg?logo=cplusplus&logoColor=00599C&labelColor=white&style=flat" alt="C++-Badge"></a>
   <a href="https://www.r-project.org" target="_blank"><img src="https://img.shields.io/badge/R-4.6.1+-276DC3.svg?logo=r&logoColor=276DC3&labelColor=white&style=flat" alt="R-Badge"></a>
 </p>
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.1.0--beta-orange">
   <img alt="platform" src="https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple&logoColor=white">
   <a href="./LICENSE"><img alt="license" src="https://img.shields.io/github/license/stkii/sai?color=green"></a>
 </p>
@@ -16,7 +16,7 @@
 >
 > - 分析方法および結果は確認を行っていますが、正確性・妥当性を保証するものではありません。
 > - 使用（特に、研究および学術的用途）にあたっては、利用者ご自身の責任において、分析結果の解釈及び妥当性の確認を行ってください。
-> - 本プロジェクトのソースコードは、主に Claude Code と一部 Codex を用いて作成しています。
+> - 本プロジェクトのソースコードは、主に Claude Code を用いて作成しています。
 > - 動作確認は macOS のみで実施しています
 
 心理学研究のために設計された、GUI ベースの分析ソフトウェアです。コマンド入力を必要とせず、クリック操作だけでデータ分析を行うことができます。
@@ -98,7 +98,10 @@
 
 ## 分析アルゴリズム
 
-原則として、Rの標準パッケージ（ `base`、`stats` ）と、SAIで定義した前処理および分析フローを使用します。ただし、以下の機能については外部のパッケージを使用しています。
+記述統計と相関は SAI の C++ 分析エンジンで算出します。その他の分析は、原則として R の標準パッケージ（ `base`、`stats` ）と、SAIで定義した前処理および分析フローを使用します。以下の機能については外部のライブラリやパッケージを使用しています。
+
+> [!WARNING]
+> 分析アルゴリズムは、現行の R から C++ へ移行予定です。
 
 <table>
   <thead>
@@ -110,18 +113,18 @@
   </thead>
   <tbody>
     <tr>
-      <td>全ての分析</td>
+      <td>R で実行する分析</td>
       <td>
         <a href="https://cran.r-project.org/web/packages/jsonlite/index.html">jsonlite</a>
       </td>
       <td>アプリ内におけるデータの受け渡し</td>
     </tr>
     <tr>
-      <td>記述統計</td>
+      <td>記述統計・相関</td>
       <td>
-        <a href="https://cran.r-project.org/web/packages/psych/index.html">psych</a>
+        <a href="https://github.com/nlohmann/json">nlohmann/json</a> (C++)
       </td>
-      <td>歪度と尖度の算出</td>
+      <td>C++ の分析エンジンにおけるデータの受け渡し</td>
     </tr>
     <tr>
       <td>因子分析</td>
@@ -161,6 +164,8 @@
 - Git
 - Node.js
 - pnpm
+- Rust
+- CMake 3.20 以上と C++20 のコンパイラ
 - R
 
 上記が利用可能な状態で、以下の手順に従ってセットアップを完了し、起動してください。

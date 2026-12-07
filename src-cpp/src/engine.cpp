@@ -1,0 +1,94 @@
+#include "sai/engine.hpp"
+
+#include <optional>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "sai/common/table.hpp"
+#include "sai/methods/correlation.hpp"
+#include "sai/methods/describe.hpp"
+
+namespace sai {
+namespace {
+
+using nlohmann::json;
+using Rows = std::vector<std::vector<std::optional<std::string>>>;
+using Method = json (*)(const std::vector<NumericColumn>&, std::size_t, const json&);
+
+Method FindMethod(const json& name) {
+    if (name == "describe") return RunDescribe;
+    if (name == "correlation") return RunCorrelation;
+    throw std::runtime_error("未対応の分析メソッド: " +
+                             (name.is_string() ? name.get<std::string>() : name.dump()));
+}
+
+const json& Field(const json& request, const char* key) {
+    const auto found = request.find(key);
+    if (found == request.end()) throw std::runtime_error(std::string("入力に項目がありません: ") + key);
+    return *found;
+}
+
+std::vector<std::string> ParseHeaders(const json& input) {
+    if (!input.is_array()) throw std::runtime_error("headers が配列ではありません");
+    std::vector<std::string> headers;
+    std::set<std::string> seen;
+    for (const auto& header : input) {
+        if (!header.is_string()) throw std::runtime_error("列名が文字列ではありません");
+        headers.push_back(header.get<std::string>());
+        // 同じ名前が並ぶと、結果の行がどの列のものか区別できない。
+        if (!seen.insert(headers.back()).second) {
+            throw std::runtime_error("列名が重複しています: " + headers.back());
+        }
+    }
+    return headers;
+}
+
+Rows ParseRows(const json& input) {
+    if (!input.is_array()) throw std::runtime_error("rows が配列ではありません");
+    Rows rows;
+    rows.reserve(input.size());
+    for (const auto& source : input) {
+        if (!source.is_array()) throw std::runtime_error("行が配列ではありません");
+        auto& row = rows.emplace_back();
+        row.reserve(source.size());
+        for (const auto& cell : source) {
+            if (cell.is_null()) {
+                row.emplace_back(std::nullopt);
+            } else if (cell.is_string()) {
+                row.emplace_back(cell.get<std::string>());
+            } else {
+                throw std::runtime_error("セルが文字列ではありません");
+            }
+        }
+    }
+    return rows;
+}
+
+}  // namespace
+
+nlohmann::json Run(const nlohmann::json& request) {
+    if (!request.is_object()) throw std::runtime_error("入力がオブジェクトではありません");
+    const Method method = FindMethod(Field(request, "method"));
+
+    const std::vector<std::string> headers = ParseHeaders(Field(request, "headers"));
+    const Rows rows = ParseRows(Field(request, "rows"));
+    const std::vector<NumericColumn> columns = ToNumericColumns(headers, rows);
+    const json options = request.value("options", json::object());
+    const std::string coercion = CoercionNote(columns);
+
+    json result;
+    try {
+        result = method(columns, rows.size(), options);
+    } catch (const std::exception& e) {
+        // 数値化の失敗は後続のエラーの原因になりうるため、メッセージに添える。
+        throw std::runtime_error(MergeNotes({e.what(), coercion}));
+    }
+
+    const std::string note = MergeNotes({result.value("n_note", ""), coercion});
+    if (!note.empty()) result["n_note"] = note;
+    return result;
+}
+
+}  // namespace sai

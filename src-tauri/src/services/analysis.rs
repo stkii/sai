@@ -3,22 +3,29 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::infra::cache::dataset_cache::DatasetCache;
+use crate::infra::engine::runner::EngineRunner;
 use crate::infra::r::runner::RRunner;
 use crate::models::{
     AnalysisResult,
     ParsedTable,
 };
 
+/// C++ エンジンへ移行済みのメソッド。ここにないものは R が実行する。
+/// エンジンの失敗を R で代替することはしない (利用者に見えないまま計算の実装が替わる)。
+const ENGINE_METHODS: &[&str] = &["describe", "correlation"];
+
 pub struct AnalysisService {
     cache: Arc<DatasetCache>,
-    runner: RRunner,
+    engine: EngineRunner,
+    r: RRunner,
 }
 
 impl AnalysisService {
     pub fn new(cache: Arc<DatasetCache>,
-               runner: RRunner)
+               engine: EngineRunner,
+               r: RRunner)
                -> Self {
-        Self { cache, runner }
+        Self { cache, engine, r }
     }
 
     pub fn run(&self,
@@ -43,7 +50,11 @@ impl AnalysisService {
             None => empty_table(),
         };
 
-        self.runner.run(method, &table, options)
+        if ENGINE_METHODS.contains(&method) {
+            self.engine.run(method, &table, options)
+        } else {
+            self.r.run(method, &table, options)
+        }
     }
 }
 
@@ -82,7 +93,44 @@ fn project_columns(table: &ParsedTable,
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    use serde_json::json;
+
     use super::*;
+    use crate::infra::engine::runner::engine_path;
+
+    #[test]
+    fn migrated_methods_run_on_the_engine_without_r() {
+        let cache = Arc::new(DatasetCache::new());
+        let key = "test".to_string();
+        cache.insert(key.clone(), table());
+        // R 側は存在しない場所を指すため、R に振り分けられると失敗する。
+        let service = AnalysisService::new(cache,
+                                           EngineRunner::new(engine_path(true).unwrap()),
+                                           RRunner::new(PathBuf::from("/nonexistent/cli.R")));
+        let result = service.run(Some(&key),
+                                 "describe",
+                                 &["a".into()],
+                                 Some(json!({"sort": "default"})))
+                            .unwrap();
+        assert_eq!(result.sections[0].table.rows[0],
+                   ["a", "2", "2.5", "2.121", "1", "2.5", "4"]);
+        assert_eq!(result.n, Some(2));
+
+        let result = service.run(Some(&key),
+                                 "correlation",
+                                 &["a".into(), "b".into()],
+                                 Some(json!({"method": "pearson", "na": "pairwise.complete.obs"})))
+                            .unwrap();
+        assert_eq!(result.sections[0].table.rows[0], ["a", "—", "1"]);
+        assert_eq!(result.sections[0].table.note.as_deref(),
+                   Some("*** p < .001, ** p < .01, * p < .05"));
+
+        assert!(service.run(Some(&key), "regression", &["a".into()], None)
+                       .unwrap_err()
+                       .contains("Rscript"));
+    }
 
     fn table() -> ParsedTable {
         ParsedTable { headers: vec!["a".into(), "b".into(), "c".into()],
