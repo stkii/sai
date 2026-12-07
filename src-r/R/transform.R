@@ -12,6 +12,7 @@
 }
 
 # 1列を逆転する。範囲外の件数は呼び出し側がまとめてエラーにする。
+# 尺度 [min, max] の値 x を x′ = min + max − x へ写す (例: 1〜5 なら 6 − x)。
 .ReverseColumn <- function(values, scale_min, scale_max) {
   co <- .CoerceNumeric(.AsCharVector(values))
   num <- co$values

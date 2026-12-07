@@ -1,5 +1,11 @@
 # 多次元尺度構成法。SPSS PROXSCAL と同じ majorization (SMACOF) で
-# 正規化された生ストレスを最小化する。
+# 正規化された生ストレスを最小化する。n 対象、非類似度 δᵢⱼ、n × q の布置 X、
+# 布置上のユークリッド距離 dᵢⱼ(X)、変換後の近接度 d̂ᵢⱼ = f(δᵢⱼ) として
+#   生ストレス      σ_r(X, d̂) = Σ_{i<j} ( d̂ᵢⱼ − dᵢⱼ(X) )²
+#   正規化生ストレス σ_n       = σ_r / Σ_{i<j} d̂ᵢⱼ²
+# 変換 f: ratio d̂ = b·δ、interval d̂ = a + b·δ、ordinal δ に対して単調増加 (等順位の扱いは ties)。
+# 更新則 (Guttman 変換): X⁺ = (1/n) B(X) X,
+#   Bᵢⱼ = −d̂ᵢⱼ / dᵢⱼ(X) (i ≠ j),    Bᵢᵢ = −Σ_{j≠i} Bᵢⱼ
 
 .MDS_TYPES <- c("ratio", "interval", "ordinal")
 
@@ -7,6 +13,7 @@
 
 # 類似度を非類似度へ直す。符号を反転し、最小の非類似度が0になるよう平行移動する。
 # 対角は同一対象なので距離0とする。
+#   δᵢⱼ = max_{k<l} sₖₗ − sᵢⱼ,    δᵢᵢ = 0
 .SimilarityToDissimilarity <- function(sim) {
   off <- sim[upper.tri(sim)]
   diss <- max(off) - sim
@@ -16,6 +23,7 @@
 
 # 上下三角が食い違う近接行列を両三角の平均で対称化する。
 # 入力値が変わるため、呼び出し元は必ず注記すること。
+#   δ′ᵢⱼ = (δᵢⱼ + δⱼᵢ) / 2
 .Symmetrize <- function(m) (m + t(m)) / 2
 
 # データ自体が非類似度行列の場合の検証と整形。
@@ -101,7 +109,8 @@
 # PROXSCAL の Stress and Fit Measures に対応する。
 # smacof が返す $stress は Stress-I (正規化済み) で、正規化された生ストレスはその2乗。
 # 正規化の定義 (重み付き変換済み近接度の平方和 = n(n-1)/2) が PROXSCAL と一致するため、
-# 以下の指標はすべて $stress から代数的に導ける。
+# 以下の指標はすべて $stress から代数的に導ける。σ_n を正規化生ストレスとして
+#   Stress-I = √σ_n,    D.A.F. = 1 − σ_n,    Tucker の一致係数 = √(1 − σ_n)
 .MdsFitTable <- function(res) {
   stress1 <- res$stress
   raw <- stress1^2
@@ -142,6 +151,8 @@ RunMds <- function(df, options) {
     stop(sprintf("次元数は対象の数 (%d) より小さくしてください", n_objects))
   }
 
+  # 初期布置は Torgerson の古典的尺度法: J = I − 11ᵀ/n、B = −½ J Δ² J (Δ² は δ² の行列) の
+  # 固有分解 B = VΛVᵀ の上位 q 個から X₀ = V_q Λ_q^(1/2)。principal = TRUE は X を主軸へ回転する。
   res <- smacof::mds(
     delta = built$delta,
     ndim = ndim,

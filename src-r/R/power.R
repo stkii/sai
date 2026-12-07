@@ -66,6 +66,11 @@
   }
 }
 
+# t検定。t_c = t_{1−α/τ}(ν) (τ = 両側 2 / 片側 1) を臨界値、非心 t 分布を T′(ν, ncp) として
+#   2標本         ν = 2(n − 1),    ncp = √(n/2) · δ / σ
+#   1標本・対応あり ν = n − 1,        ncp = √n · δ / σ
+#   検出力 = P( T′ > t_c ) + P( T′ < −t_c )     (片側では第2項なし)
+# 空欄の1項目は、この式を満たす値を数値的に探索して求める。
 .PowerTTest <- function(opts) {
   power.t.test(
     n = if (is.null(opts$n)) NULL else opts$n,
@@ -78,6 +83,9 @@
   )
 }
 
+# 一元配置分散分析 (g 群、各群 n)。σ_b² = 群間分散、σ_w² = 群内分散として
+#   ν₁ = g − 1,    ν₂ = g(n − 1),    λ = (g − 1) · n · σ_b² / σ_w²
+#   検出力 = P( F′(ν₁, ν₂, λ) > F_{1−α}(ν₁, ν₂) )     F′ は非心 F 分布
 .PowerAnova <- function(opts) {
   power.anova.test(
     groups = if (is.null(opts$groups)) NULL else opts$groups,
@@ -89,6 +97,9 @@
   )
 }
 
+# 2群の比率の差 (各群 n)。z = Φ⁻¹(1 − α/τ) (τ = 両側 2 / 片側 1)、Φ = 標準正規分布の分布関数として
+#   検出力 = Φ( ( √n · |p₁ − p₂| − z · √( (p₁ + p₂)(1 − (p₁ + p₂)/2) ) ) / √( p₁(1 − p₁) + p₂(1 − p₂) ) )
+# 帰無仮説下の分散は合併比率 p̄ = (p₁ + p₂)/2 による 2p̄(1 − p̄) を用いる。
 .PowerProp <- function(opts) {
   power.prop.test(
     n = if (is.null(opts$n)) NULL else opts$n,

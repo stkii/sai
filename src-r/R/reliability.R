@@ -1,3 +1,6 @@
+# Cronbach の α (raw_alpha)。k 項目、σᵢ² = 項目 i の分散、σ_X² = 合計得点 Σxᵢ の分散として
+#   α = k / (k − 1) · (1 − Σσᵢ² / σ_X²)
+# 削除時 α は項目 i を除いた k − 1 項目で同じ式を再計算した値。
 .Reliability <- function(df) {
   k <- ncol(df)
   if (k < 2) stop("信頼性分析には2つ以上の項目が必要です")
@@ -14,6 +17,10 @@
   list(coefficient = res$total$raw_alpha, deleted = deleted, items = colnames(df), k = k)
 }
 
+# McDonald の ω_t。相関行列 R に対する単一因子モデル R ≈ λλᵀ + Ψ を推定し、
+# 項目 i の共通性 hᵢ² (= λᵢ²) から
+#   ω_t = 1 − Σ(1 − hᵢ²) / 1ᵀR1
+# 1ᵀR1 は R の全要素の和 (標準化した合計得点の分散)。
 .OmegaTotal <- function(df) {
   # nfactors = 1 の単一因子 (congeneric) モデル。psych の既定 3 は項目数が少ないと
   # 破綻する (k = 2 でエラー、k = 3-4 で ω_h がほぼ 0) ため使わない。

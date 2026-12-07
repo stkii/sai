@@ -11,9 +11,17 @@
 
 .STANDARDIZE_UNITS <- c("variable", "case")
 
-# 1系列 (1変数または1ケース) の標準化。
+# 1系列 (1変数または1ケース) の標準化。欠測を除いた値 v について x を x′ に写す:
+#   z        x′ = (x − 平均) / sd
+#   range    x′ = x / (max − min)
+#   rescale  x′ = (x − min) / (max − min)
+#   max      x′ = x / max
+#   mean     x′ = x / 平均
+#   sd       x′ = x / sd
 # range / sd が 0 になる系列では通常の式が定義できない。値を落とさず処理を続けるため
 # 代替式へ切り替えるが、系列内の値の意味が変わるので degenerate を立てて呼び出し元へ返す。
+# 代替式: z → 0、range → x のまま、rescale → 0.5、sd → x のまま、
+#   max (max = 0 かつ min ≠ 0) → x / |min| + 1、mean (平均 = 0) → x + 1
 .StandardizeSeries <- function(x, method) {
   ok <- !is.na(x)
   if (!any(ok)) {
@@ -106,7 +114,14 @@
   list(values = mat, degenerate = degenerate)
 }
 
-# 行を1オブジェクトとみなした対称な近接行列。
+# 行を1オブジェクトとみなした対称な近接行列。2つの行ベクトル x, y (長さ m) について
+#   euclid     d = √Σ(xₖ − yₖ)²
+#   seuclid    d = Σ(xₖ − yₖ)²                       (ユークリッド距離の2乗)
+#   chebychev  d = maxₖ |xₖ − yₖ|
+#   block      d = Σ|xₖ − yₖ|
+#   minkowski  d = ( Σ|xₖ − yₖ|ᵖ )^(1/p)
+#   correlation  r = Σ(xₖ − x̄)(yₖ − ȳ) / √( Σ(xₖ − x̄)² · Σ(yₖ − ȳ)² )
+#   cosine       c = Σxₖyₖ / ( √Σxₖ² · √Σyₖ² )
 # correlation / cosine は類似度なので、値の向きが距離と逆になる点に注意。
 .DistanceMatrix <- function(mat, measure, minkowski_p = 2) {
   if (measure == "euclid") {
@@ -139,6 +154,7 @@
 # 近接行列の表示桁。セルごとに有効数字で丸めると小数点以下の桁数が揃わず、
 # 値の大きさによっては指数表記も混ざるため、行列内の大小を目で比較できない。
 # 最大値に有効4桁が残る小数桁を選び、全セルへ一律に適用する。
+#   digits = max(0, min(6, 4 − (⌊log10(max|v|)⌋ + 1)))    (v は0でない有限セル)
 .ProxDigits <- function(prox) {
   v <- abs(prox[is.finite(prox) & prox != 0])
   if (length(v) == 0) return(3L)

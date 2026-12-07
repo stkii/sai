@@ -1,3 +1,6 @@
+# Kaiser–Guttman 基準: 相関行列の固有値 λ が 1 を超える数を因子数とする。
+# 上限は推定可能性の条件 (p − m)² ≥ p + m を m について解いた
+#   m ≤ ( 2p + 1 − √(8p + 1) ) / 2     (p = 変数数、m = 因子数)
 .GuttmanNfactors <- function(cor_mat) {
   eigs <- eigen(cor_mat, symmetric = TRUE, only.values = TRUE)$values
   n <- sum(eigs > 1)
@@ -16,6 +19,8 @@
 # 抽出法・回転の影響を受けない相関行列そのものの固有値で、因子数の判断根拠になる。
 # 相関行列の対角は 1 なので固有値の総和は変数の数に等しく、
 # 寄与率は固有値 / 変数の数で求まる。
+#   R v = λ v,    Σλ = tr(R) = p
+#   寄与率 = λₖ / p,    累積寄与率 = Σ_{j≤k} λⱼ / p
 .EigenTable <- function(cor_mat) {
   eigs <- eigen(cor_mat, symmetric = TRUE, only.values = TRUE)$values
   prop <- eigs / ncol(cor_mat)
@@ -32,6 +37,8 @@
   table
 }
 
+# 変数 i の主因子 = argmaxⱼ |λᵢⱼ|。|λ| が閾値以上の変数を主因子ごとにまとめ、
+# 各群内は |λ| の降順、閾値未満の変数は最後に置く。
 .SortByFactor <- function(load_matrix, threshold = 0.40) {
   ab <- abs(load_matrix)
   primary <- max.col(ab)
@@ -60,6 +67,7 @@
 
 # 因子間相関も相関行列と同じく上三角のみ表示する (対角 "—"、下三角は空欄)。
 # Phi は対称で対角は常に 1 のため、係数を出すのは上三角だけで十分。
+# 斜交解ではパターン行列 P と構造行列 S = P Φ (変数と因子の相関) が区別される。
 .PhiTable <- function(phi, factor_labels) {
   .UpperTriTable(factor_labels, function(i, j) .FmtNum(phi[i, j]), corner = "")
 }
@@ -68,6 +76,8 @@
 # 因子間相関を織り込んだ値 (diag(t(L) %*% L %*% Phi)) であり、パターン行列の
 # 単純な二乗和とは一致しない。斜交では寄与率・累積寄与率を出さない
 # (因子が相関するため負荷量平方和を加算して総分散を求められない)。
+#   直交   負荷量平方和 SSₖ = Σᵢ λᵢₖ²,    寄与率 = SSₖ / p,    累積寄与率 = Σ_{j≤k} SSⱼ / p
+#   斜交   SSₖ = [ LᵀL Φ ]ₖₖ
 .VarianceTable <- function(vars_accounted, factor_labels, oblique) {
   rows <- list()
   rows[[1]] <- c(
@@ -110,6 +120,7 @@ RunFactor <- function(df, options) {
     # ペアワイズ: 相関行列を EFA に直接渡す。N はペアごとの共通観測数の最小値
     # (最も保守的な値) を採用する。非正定値などで EFA が失敗した場合はその
     # エラーをそのままユーザーに返す。
+    #   n_eff = min_{i,j} #{ 変数 i, j がともに観測された行 }
     pair_n <- crossprod(!is.na(as.matrix(df)))
     n_eff <- as.integer(min(pair_n))
     if (n_eff < ncol(df) + 1) stop("有効な観測が不足しています (ペアワイズの共通観測が少なすぎます)")
@@ -138,6 +149,16 @@ RunFactor <- function(df, options) {
   }
   if (nfactors < 1) stop("因子数は1以上で指定してください")
 
+  # 共通因子モデル R ≈ ΛΛᵀ + Ψ (Λ = 因子負荷量、Ψ = 独自分散の対角行列) を推定する。
+  #   PAF  R の対角を共通性 h² に置き換えた R* = R − Ψ の固有分解を、h² が収束するまで反復
+  #        (初期値は SMC: hᵢ² = 1 − 1/[R⁻¹]ᵢᵢ)
+  #   ML   Wishart 尤度の最大化。F = ln|ΛΛᵀ + Ψ| + tr(R (ΛΛᵀ + Ψ)⁻¹) − ln|R| − p
+  #   ULS  F = ½ tr[ (R − ΛΛᵀ − Ψ)² ] の最小化
+  # varimax  直交回転。各因子の負荷量の二乗の分散の総和 Σⱼ[ (1/p)Σᵢ λᵢⱼ⁴ − ((1/p)Σᵢ λᵢⱼ²)² ] を最大化
+  #          (Kaiser 正規化あり: 各行を共通性の平方根で割って回転し、後で戻す)
+  # promax   斜交回転。varimax 解 Λ_v から目標 T = |Λ_v|^(κ−1) · sign(Λ_v) (κ = 4) を作り、
+  #          U = (Λ_vᵀΛ_v)⁻¹ Λ_vᵀ T (最小二乗) の各列を diag[(UᵀU)⁻¹] = 1 となるよう縮尺して
+  #          パターン行列 P = Λ_v U、因子間相関 Φ = (UᵀU)⁻¹ を得る
   efa <- EFAtools::EFA(
     x = efa_x,
     n_factors = nfactors,
