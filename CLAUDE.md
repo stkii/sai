@@ -23,6 +23,21 @@ It allows users to perform data analysis through point-and-click operations with
   - Do not use default exports. Always use named exports.
 - Rust
   - Do not use `mod.rs`. Define modules in the `<name>.rs` format.
+- C++
+  - Always use `override` when overriding a function.
+  - Always use `nullptr` instead of `NULL`.
+  - Always use `using` type aliases instead of `typedef`.
+  - Ensure exception safety with `noexcept`.
+  - Prefer `constexpr` over `#define` whenever possible.
+  - Prefer unnamed namespaces over `static`.
+  - Do not use `int`, except for the standard `main` return type and its `argc` parameter.
+  - Do not use `using namespace std`.
+  - Do not include C standard library headers.
+  - Do not include `bits/stdc++.h`.
+  - Do not use C-style casts.
+  - Do not use magic numbers.
+  - Do not write overly long functions.
+  - Do not use inheritance carelessly; consider composition instead.
 
 ## Dark Patterns Prohibited
 
