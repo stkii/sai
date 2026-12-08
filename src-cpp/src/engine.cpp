@@ -9,6 +9,7 @@
 #include "sai/common/table.hpp"
 #include "sai/methods/correlation.hpp"
 #include "sai/methods/describe.hpp"
+#include "sai/methods/distance.hpp"
 
 namespace sai {
 namespace {
@@ -20,6 +21,7 @@ using Method = json (*)(const std::vector<NumericColumn>&, std::size_t, const js
 Method FindMethod(const json& name) {
     if (name == "describe") return RunDescribe;
     if (name == "correlation") return RunCorrelation;
+    if (name == "distance") return RunDistance;
     throw std::runtime_error("未対応の分析メソッド: " +
                              (name.is_string() ? name.get<std::string>() : name.dump()));
 }

@@ -12,7 +12,7 @@ use crate::models::{
 
 /// C++ エンジンへ移行済みのメソッド。ここにないものは R が実行する。
 /// エンジンの失敗を R で代替することはしない (利用者に見えないまま計算の実装が替わる)。
-const ENGINE_METHODS: &[&str] = &["describe", "correlation"];
+const ENGINE_METHODS: &[&str] = &["describe", "correlation", "distance"];
 
 pub struct AnalysisService {
     cache: Arc<DatasetCache>,
@@ -126,6 +126,13 @@ mod tests {
         assert_eq!(result.sections[0].table.rows[0], ["a", "—", "1"]);
         assert_eq!(result.sections[0].table.note.as_deref(),
                    Some("*** p < .001, ** p < .01, * p < .05"));
+
+        let result = service.run(Some(&key),
+                                 "distance",
+                                 &["a".into(), "b".into()],
+                                 Some(json!({"between": "variables", "measure": "euclid"})))
+                            .unwrap();
+        assert_eq!(result.sections[0].table.rows[0], ["a", "—", "1.414"]);
 
         assert!(service.run(Some(&key), "regression", &["a".into()], None)
                        .unwrap_err()

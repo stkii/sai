@@ -267,6 +267,75 @@ for (method in c("pearson", "spearman", "kendall")) {
 }
 write_cases(correlation_cases, "correlation_cases.json")
 
+# ---- 距離 (cli.R の実行結果) ------------------------------------------------
+
+# 無限大を含むデータは含めない。R は片方の次元を黙って除いて拡大するが、C++ はエラーにする。
+# 平均が 0 の系列は、丸め誤差なしで 0 になる値だけを使う。
+set.seed(20261208)
+
+dist_case <- function(columns, ..., rows = NULL) {
+  options <- list(...)
+  request(columns, if (length(options) > 0) options, rows, method = "distance")
+}
+scores <- setNames(lapply(1:4, function(j) chr(round(rnorm(8, 10 * j, j), 2))), paste0("v", 1:4))
+holes <- scores
+holes$v1[2] <- NA
+holes$v3[5] <- ""
+flat <- list(a = rep("0.1", 5), b = c("1", "2", "3", "4", "5"), c = c("2", "4", "5", "4", "9"))
+zero_mean <- list(a = c("-1", "0", "1"), b = c("1", "2", "4"), c = c("-2", "-1", "0"), d = c("0", "0", "0"))
+flat_case <- list(a = c("3", "1", "2"), b = c("3", "4", "5"), c = c("3", "9", "7"))
+
+distance_cases <- list(
+  default_options = dist_case(scores),
+  one_variable = dist_case(list(x = c("1", "2", "3"))),
+  too_few_cases = dist_case(list(x = c("1", ""), y = c("2", "3"))),
+  bad_between = dist_case(scores, between = "rows"),
+  bad_measure = dist_case(scores, measure = "bogus"),
+  bad_standardize = dist_case(scores, standardize = "all.obs"),
+  bad_unit = dist_case(scores, standardizeBy = "column"),
+  minkowski_zero = dist_case(scores, measure = "minkowski", minkowskiP = 0),
+  minkowski_negative = dist_case(scores, measure = "minkowski", minkowskiP = -1),
+  minkowski_default = dist_case(scores, measure = "minkowski"),
+  minkowski_three = dist_case(scores, measure = "minkowski", minkowskiP = 3),
+  minkowski_fraction = dist_case(scores, measure = "minkowski", minkowskiP = 1.5),
+  ignored_order = dist_case(scores, measure = "euclid", minkowskiP = -1),
+  listwise_cases = dist_case(holes, between = "cases"),
+  listwise_variables = dist_case(holes, measure = "cosine"),
+  non_numeric = dist_case(list(x = c("1", "abc", "3", "4"), y = c("2", "3", "5", "9"))),
+  constant_correlation = dist_case(flat, measure = "correlation"),
+  zero_cosine = dist_case(zero_mean, measure = "cosine"),
+  small_similarity = dist_case(
+    list(x = c("1", "2", "3", "4", "5", "6"), y = c("2", "6", "1", "5", "4", "2.9")),
+    measure = "correlation"
+  ),
+  orthogonal_cosine = dist_case(list(x = c("1", "0"), y = c("0", "1")), measure = "cosine"),
+  large_values = dist_case(list(x = c("100000", "5"), y = c("3", "900000")), measure = "seuclid"),
+  tiny_values = dist_case(list(x = c("0.000001", "0.000002"), y = c("0.000004", "0.000009"))),
+  identical_series = dist_case(list(x = c("1", "2"), y = c("1", "2"))),
+  max_zero = dist_case(zero_mean, standardize = "max"),
+  mean_zero = dist_case(zero_mean, standardize = "mean")
+)
+for (measure in c("euclid", "seuclid", "chebychev", "block", "minkowski", "correlation", "cosine")) {
+  for (between in c("variables", "cases")) {
+    distance_cases[[paste("measure", measure, between, sep = "_")]] <-
+      dist_case(scores, measure = measure, between = between, minkowskiP = 2.5)
+  }
+}
+for (standardize in c("z", "range", "rescale", "max", "mean", "sd")) {
+  for (by in c("variable", "case")) {
+    for (between in c("variables", "cases")) {
+      distance_cases[[paste("standardize", standardize, by, between, sep = "_")]] <-
+        dist_case(scores, standardize = standardize, standardizeBy = by, between = between)
+    }
+  }
+  distance_cases[[paste("flat_variable", standardize, sep = "_")]] <-
+    dist_case(flat, standardize = standardize)
+  distance_cases[[paste("flat_case", standardize, sep = "_")]] <-
+    dist_case(flat_case, standardize = standardize, standardizeBy = "case", between = "cases")
+}
+write_cases(distance_cases, "distance_cases.json")
+
+cat(sprintf("distance cases: %d\n", length(distance_cases)))
 cat(sprintf(
   "fmt_num: %d, coerce: %d, describe: %d, correlation: %d + %d, correlation cases: %d\n",
   length(values), length(strings), length(cases), length(correlation_rows), nrow(grid),
