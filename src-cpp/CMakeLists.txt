@@ -8,6 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_library(sai_core STATIC
   src/common/format.cpp
+  src/common/report.cpp
   src/common/table.cpp
   src/engine.cpp
   src/methods/correlation.cpp

@@ -1,6 +1,7 @@
 #include "sai/common/table.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 
@@ -104,6 +105,26 @@ std::vector<NumericColumn> ToNumericColumns(
         columns.push_back(std::move(column));
     }
     return columns;
+}
+
+CompleteCases DropIncompleteCases(const std::vector<NumericColumn>& columns, std::size_t rows) {
+    CompleteCases complete;
+    complete.columns.reserve(columns.size());
+    for (const auto& column : columns) {
+        complete.columns.push_back({column.name, {}, column.failed});
+    }
+
+    for (std::size_t i = 0; i < rows; ++i) {
+        const bool missing = std::any_of(columns.begin(), columns.end(), [i](const auto& column) {
+            return std::isnan(column.values[i]);
+        });
+        if (missing) continue;
+        for (std::size_t j = 0; j < columns.size(); ++j) {
+            complete.columns[j].values.push_back(columns[j].values[i]);
+        }
+        complete.rows.push_back(i);
+    }
+    return complete;
 }
 
 std::string CoercionNote(const std::vector<NumericColumn>& columns) {

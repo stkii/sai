@@ -31,6 +31,16 @@ std::vector<NumericColumn> ToNumericColumns(
     const std::vector<std::string>& headers,
     const std::vector<std::vector<std::optional<std::string>>>& rows);
 
+// リストワイズ削除の結果
+struct CompleteCases {
+    std::vector<NumericColumn> columns;
+    // 残したケースの、元の行番号 (0 始まり)
+    std::vector<std::size_t> rows;
+};
+
+// どの変数にも欠測がないケースだけを残す。rows は元の行数。
+CompleteCases DropIncompleteCases(const std::vector<NumericColumn>& columns, std::size_t rows);
+
 // 数値化に失敗した値をユーザーへ通知する注記。失敗がなければ空文字。
 std::string CoercionNote(const std::vector<NumericColumn>& columns);
 
