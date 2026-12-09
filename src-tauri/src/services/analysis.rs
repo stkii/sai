@@ -12,7 +12,7 @@ use crate::models::{
 
 /// C++ エンジンへ移行済みのメソッド。ここにないものは R が実行する。
 /// エンジンの失敗を R で代替することはしない (利用者に見えないまま計算の実装が替わる)。
-const ENGINE_METHODS: &[&str] = &["describe", "correlation", "distance", "regression"];
+const ENGINE_METHODS: &[&str] = &["describe", "correlation", "distance", "regression", "anova"];
 
 pub struct AnalysisService {
     cache: Arc<DatasetCache>,
@@ -141,6 +141,27 @@ mod tests {
                             Some(json!({"dependent": "a"})))
                        .unwrap_err()
                        .contains("観測数に対してモデルの項が多すぎます"));
+
+        // 要因の列は文字列のまま渡り、数値化の失敗として通知されない。
+        let groups = ParsedTable { headers: vec!["g".into(), "y".into()],
+                                   rows: ["A,4", "A,5", "A,7", "B,6", "B,8", "B,9"].iter()
+                                                                                   .map(|row| {
+                                                                                       row.split(',')
+                                                                                          .map(String::from)
+                                                                                          .collect()
+                                                                                   })
+                                                                                   .collect() };
+        let groups_key = "groups".to_string();
+        service.cache.insert(groups_key.clone(), groups);
+        let result = service.run(Some(&groups_key),
+                                 "anova",
+                                 &["y".into(), "g".into()],
+                                 Some(json!({"dependent": "y", "factors": ["g"]})))
+                            .unwrap();
+        assert_eq!(result.sections[0].table.rows[0],
+                   ["g", "1", "8.167", "8.167", "3.5", "0.135"]);
+        assert_eq!(result.n, Some(6));
+        assert_eq!(result.n_note, None);
 
         assert!(service.run(Some(&key), "factor", &["a".into()], None)
                        .unwrap_err()

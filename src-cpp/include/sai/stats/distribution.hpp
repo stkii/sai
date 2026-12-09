@@ -12,4 +12,7 @@ double TwoSidedT(double t, double df);
 // 自由度 (df1, df2) の F 分布の上側確率。f が NaN なら NaN。
 double UpperF(double f, double df1, double df2);
 
+// 自由度 df のカイ 2 乗分布の上側確率。x が NaN なら NaN。収束しないときは std::runtime_error。
+double UpperChiSquare(double x, double df);
+
 }  // namespace sai::distribution

@@ -11,10 +11,13 @@ add_library(sai_core STATIC
   src/common/report.cpp
   src/common/table.cpp
   src/engine.cpp
+  src/methods/anova.cpp
   src/methods/correlation.cpp
   src/methods/describe.cpp
   src/methods/distance.cpp
   src/methods/regression.cpp
+  src/stats/anova_between.cpp
+  src/stats/anova_within.cpp
   src/stats/correlation.cpp
   src/stats/descriptive.cpp
   src/stats/distance.cpp

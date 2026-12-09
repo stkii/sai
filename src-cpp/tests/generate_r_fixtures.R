@@ -483,6 +483,200 @@ regression_rows <- vapply(names(regression_cases), function(case) {
 write_lines(c("[", paste(regression_rows, collapse = ",\n"), "]"), "regression_cases.json")
 cat(sprintf("fmt_p: %d, regression: %d fits, %d cases\n", length(p_values), length(fits), length(regression_cases)))
 
+# ---- 分散分析 ----------------------------------------------------------------
+
+# 被験者間: 各効果の Type III 平方和。効果符号化 (contr.sum) の下で当該項の列を抜いた残差平方和の増分
+# を drop1 で求める。空のセルがない計画だけを作る (空セルは R の lm では推定できない項が出るため、
+# 手で導いた値をテストに直接書く)。
+between_fit <- function(levels, counts) {
+  grid <- do.call(expand.grid, c(lapply(levels, seq_len), list(KEEP.OUT.ATTRS = FALSE)))
+  names(grid) <- paste0("f", seq_along(levels))
+  rows <- grid[rep(seq_len(nrow(grid)), times = counts), , drop = FALSE]
+  y <- rnorm(nrow(rows)) + rowSums(sapply(rows, function(v) 0.4 * v))
+  data <- as.data.frame(lapply(rows, factor))
+  data$y <- y
+  formula <- as.formula(paste("y ~", paste(names(rows), collapse = "*")))
+  fit <- lm(formula, data = data, contrasts = setNames(rep(list("contr.sum"), length(levels)), names(rows)))
+  dropped <- drop1(fit, scope = ~., test = "F")
+  terms <- setdiff(rownames(dropped), "<none>")
+  effects <- lapply(terms, function(term) {
+    list(factors = as.list(match(strsplit(term, ":", fixed = TRUE)[[1]], names(rows)) - 1),
+         df = dropped[term, "Df"], ss = dropped[term, "Sum of Sq"])
+  })
+  list(
+    levels = as.list(levels),
+    codes = lapply(rows, function(v) as.list(v - 1)) |> unname(),
+    y = as.list(y), effects = effects,
+    error_df = fit$df.residual, error_ss = sum(resid(fit)^2)
+  )
+}
+between_designs <- list(
+  between_fit(3, rep(c(10, 8, 12), 1)),
+  between_fit(c(2, 2), c(3, 4, 5, 3)),
+  between_fit(c(2, 2), c(9, 1, 2, 6)),
+  between_fit(c(3, 2), c(2, 5, 3, 4, 6, 2)),
+  between_fit(c(3, 4), sample(1:4, 12, TRUE) + 1),
+  between_fit(c(2, 2, 2), sample(1:4, 8, TRUE) + 1),
+  between_fit(c(3, 2, 2), sample(1:3, 12, TRUE) + 1),
+  between_fit(c(2, 3, 4), sample(1:2, 24, TRUE) + 1),
+  between_fit(c(2, 2, 2, 2), sample(1:3, 16, TRUE) + 1),
+  between_fit(c(5), c(2, 2, 3, 3, 4)),
+  between_fit(c(4, 4), sample(1:3, 16, TRUE))
+)
+between_designs <- between_designs[!vapply(between_designs, is.null, logical(1))]
+
+# 反復測定 (被験者内要因だけ): 平方和は aov の Error 層、球面性は SSD と mauchly.test から。
+# stats の mauchly.test は p 値の式に条件数 p を使っている (効果の次元 m とするのが式の本来の形)
+# ため、W だけ mauchly.test から取り、近似式は m で組み直す。
+Proj <- stats:::Proj
+Thin.row <- stats:::Thin.row
+within_fit <- function(levels, n) {
+  r <- prod(levels)
+  grid <- do.call(expand.grid, c(lapply(levels, seq_len), list(KEEP.OUT.ATTRS = FALSE)))
+  grid <- grid[do.call(order, as.list(grid)), , drop = FALSE]   # 最初の要因が最も遅く変わる順
+  names(grid) <- paste0("f", seq_along(levels))
+  grid_factors <- as.data.frame(lapply(grid, factor))   # model.matrix に水準として扱わせる
+  subject_effect <- rnorm(n)
+  Y <- matrix(rnorm(n * r), n, r) * rep(runif(r, 0.5, 2), each = n) + subject_effect +
+    rep(rowSums(sapply(grid, function(v) 0.5 * v)), each = n)
+  long <- data.frame(subj = factor(rep(sprintf("s%02d", seq_len(n)), times = r)))
+  for (f in names(grid)) long[[f]] <- factor(rep(grid[[f]], each = n))
+  long$y <- as.vector(Y)
+  inner <- paste(names(grid), collapse = "*")
+  fit <- aov(as.formula(sprintf("y ~ %s + Error(subj/(%s))", inner, inner)), data = long)
+  tables <- summary(fit)
+  pick <- function(stratum, term) {
+    t <- tables[[stratum]][[1]]
+    t[trimws(rownames(t)) == term, , drop = FALSE]
+  }
+  mlm <- lm(Y ~ 1)
+  ssd <- SSD(mlm)
+  terms <- unlist(lapply(seq_along(levels), function(k) combn(names(grid), k, simplify = FALSE)), recursive = FALSE)
+  effects <- lapply(terms, function(tm) {
+    name <- paste(tm, collapse = ":")
+    stratum <- sprintf("Error: subj:%s", name)
+    effect <- pick(stratum, name)
+    error <- pick(stratum, "Residuals")
+    M <- as.formula(paste("~", paste(tm, collapse = "*")))
+    lower <- unlist(lapply(seq_along(tm), function(k) if (k < length(tm)) combn(tm, k, simplify = FALSE) else list()), recursive = FALSE)
+    X <- if (length(lower)) as.formula(paste("~", paste(vapply(lower, paste, "", collapse = ":"), collapse = "+"))) else ~1
+    T <- Thin.row(Proj(model.matrix(M, grid_factors)) - Proj(model.matrix(X, grid_factors)))
+    m <- nrow(T)
+    sp <- stats:::sphericity(ssd, T = T)
+    out <- list(
+      factors = as.list(match(tm, names(grid)) - 1), df = effect[["Df"]], ss = effect[["Sum Sq"]],
+      error_df = error[["Df"]], error_ss = error[["Sum Sq"]], gg = sp$GG.eps, hf = sp$HF.eps
+    )
+    if (m >= 2) {
+      w <- unname(mauchly.test(mlm, M = M, X = X, idata = grid_factors)$statistic)
+      df_n <- n - 1
+      rho <- 1 - (2 * m^2 + m + 2) / (6 * m * df_n)
+      omega <- (m + 2) * (m - 1) * (m - 2) * (2 * m^3 + 6 * m^2 + 3 * m + 2) / (288 * (df_n * m * rho)^2)
+      z <- -df_n * rho * log(w)
+      f <- m * (m + 1) / 2 - 1
+      q1 <- pchisq(z, f, lower.tail = FALSE)
+      q2 <- pchisq(z, f + 4, lower.tail = FALSE)
+      out <- c(out, list(w = w, chi_square = z, chi_df = f, p = q1 + omega * (q2 - q1)))
+    }
+    out
+  })
+  list(
+    levels = as.list(levels), scores = lapply(seq_len(n), function(i) as.list(Y[i, ])),
+    subject_df = pick("Error: subj", "Residuals")[["Df"]], subject_ss = pick("Error: subj", "Residuals")[["Sum Sq"]],
+    effects = effects
+  )
+}
+within_designs <- list(
+  within_fit(2, 8), within_fit(3, 10), within_fit(5, 15), within_fit(c(2, 3), 10),
+  within_fit(c(3, 3), 9), within_fit(c(2, 2, 2), 7), within_fit(c(3, 2, 4), 12), within_fit(4, 6)
+)
+
+chi_grid <- expand.grid(x = c(1e-6, 0.01, 0.5, 1, 3, 8, 20, 60, 200, 1000), df = c(1, 2, 3, 5, 9, 20, 44, 100))
+chi_grid$p <- pchisq(chi_grid$x, chi_grid$df, lower.tail = FALSE)
+write_lines(
+  c(
+    '{"between":[', paste(vapply(between_designs, to_json, ""), collapse = ",\n"),
+    '],"within":[', paste(vapply(within_designs, to_json, ""), collapse = ",\n"),
+    '],"chi_square":[', paste(grid_rows(chi_grid), collapse = ",\n"), "]}"
+  ),
+  "anova.json"
+)
+
+# ---- 分散分析 (cli.R の実行結果) ----------------------------------------------
+
+aov_request <- function(columns, ..., rows = NULL) request(columns, list(...), rows, method = "anova")
+g3 <- rep(c("A", "B", "C"), times = c(9, 10, 8))
+one_way <- list(g = g3, y = chr(round(rnorm(27) + c(0, 1, 0.5)[match(g3, c("A", "B", "C"))], 3)))
+two_way_a <- c(rep("a1", 9), rep("a2", 6))
+two_way <- list(
+  A = two_way_a, B = c(rep("b1", 5), rep("b2", 4), rep("b1", 2), rep("b2", 4)),
+  y = c("5", "6", "7", "5", "6", "9", "10", "8", "9", "3", "4", "7", "8", "9", "7")
+)
+three_way <- list(
+  A = sample(c("a1", "a2", "a3"), 48, TRUE), B = sample(c("b1", "b2"), 48, TRUE),
+  C = sample(c("c1", "c2"), 48, TRUE), y = chr(round(rnorm(48, 10, 2), 3))
+)
+gappy_way <- three_way
+gappy_way$y[c(2, 9)] <- c("", "n/a")
+gappy_way$A[5] <- "  "
+gappy_way$C[11] <- NA
+subjects <- sprintf("s%02d", 1:8)
+repeated <- list(
+  subj = rep(subjects, each = 3), cond = rep(c("pre", "mid", "post"), times = 8),
+  y = chr(round(rnorm(24, 10, 2) + rep(c(0, 1, 3), times = 8), 3))
+)
+repeated_two <- list(
+  subj = rep(sprintf("s%02d", 1:6), each = 6),
+  A = rep(rep(c("a1", "a2"), each = 3), times = 6), B = rep(c("b1", "b2", "b3"), times = 12),
+  y = chr(round(rnorm(36, 10, 2), 3))
+)
+wide <- list(T1 = chr(round(rnorm(9, 10), 3)), T2 = chr(round(rnorm(9, 13), 3)), T3 = chr(round(rnorm(9, 11), 3)))
+wide_gappy <- wide
+wide_gappy$T2[4] <- ""
+wide_gappy$T3[c(2, 7)] <- c("x", "-")
+wide_opts <- list(design = "within", dataLayout = "wide", conditions = list("T1", "T2", "T3"), factorName = "条件")
+# modifyList は無名のリストを要素ごとに混ぜてしまうため、名前を指定して丸ごと置き換える
+wide_with <- function(...) {
+  changes <- list(...)
+  for (key in names(changes)) wide_opts[[key]] <- changes[[key]]
+  wide_opts
+}
+
+anova_cases <- list(
+  one_way = aov_request(one_way, dependent = "y", factors = list("g")),
+  one_way_string_factors = aov_request(one_way, dependent = "y", factors = "g", design = "between"),
+  two_way_unbalanced = aov_request(two_way, dependent = "y", factors = list("A", "B")),
+  three_way = aov_request(three_way, dependent = "y", factors = list("A", "B", "C")),
+  between_missing = aov_request(gappy_way, dependent = "y", factors = list("A", "B", "C")),
+  repeated_one = aov_request(repeated, design = "within", dependent = "y", factors = list("cond"), subject = "subj"),
+  repeated_two = aov_request(repeated_two, design = "within", dependent = "y", factors = list("A", "B"), subject = "subj"),
+  wide = do.call(aov_request, c(list(wide), wide_opts)),
+  wide_missing = do.call(aov_request, c(list(wide_gappy), wide_opts)),
+  no_dependent = aov_request(one_way, factors = list("g")),
+  no_factors = aov_request(one_way, dependent = "y"),
+  unknown_dependent = aov_request(one_way, dependent = "z", factors = list("g")),
+  unknown_factor = aov_request(one_way, dependent = "y", factors = list("h")),
+  role_conflict = aov_request(one_way, dependent = "y", factors = list("g", "y")),
+  subject_conflict = aov_request(repeated, design = "within", dependent = "y", factors = list("cond"), subject = "y"),
+  no_subject = aov_request(repeated, design = "within", dependent = "y", factors = list("cond")),
+  unknown_subject = aov_request(repeated, design = "within", dependent = "y", factors = list("cond"), subject = "id"),
+  unknown_design = aov_request(one_way, design = "mixed", dependent = "y", factors = list("g")),
+  unknown_layout = do.call(aov_request, c(list(wide), wide_with(dataLayout = "matrix"))),
+  wide_between = do.call(aov_request, c(list(wide), wide_with(design = "between"))),
+  wide_one_condition = do.call(aov_request, c(list(wide), wide_with(conditions = list("T1")))),
+  wide_no_name = do.call(aov_request, c(list(wide), wide_with(factorName = ""))),
+  wide_unknown_condition = do.call(aov_request, c(list(wide), wide_with(conditions = list("T1", "T9")))),
+  too_few = aov_request(list(g = c("A", "B"), y = c("1", "2")), dependent = "y", factors = list("g"))
+)
+anova_rows <- vapply(names(anova_cases), function(case) {
+  input <- anova_cases[[case]]
+  # C++ の注記は半角の括弧。R は全角の括弧を返す
+  output <- gsub("総観測数（被験者数 × 条件数）です", "総観測数 (被験者数 × 条件数) です", run_cli(input), fixed = TRUE)
+  sprintf('{"name":%s,"input":%s,%s}', to_json(case), to_json(input), output)
+}, character(1))
+write_lines(c("[", paste(anova_rows, collapse = ",\n"), "]"), "anova_cases.json")
+cat(sprintf("anova: %d between, %d within, %d chi-square, %d cases\n", length(between_designs), length(within_designs), nrow(chi_grid), length(anova_cases)))
+
 
 cat(sprintf(
   "fmt_num: %d, coerce: %d, describe: %d, correlation: %d + %d, correlation cases: %d\n",

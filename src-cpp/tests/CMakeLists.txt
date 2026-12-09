@@ -1,4 +1,4 @@
-foreach(name coerce correlation correlation_method descriptive describe distance distance_method
+foreach(name anova anova_method coerce correlation correlation_method descriptive describe distance distance_method
         format regression regression_method)
   add_executable(test_${name} test_${name}.cpp)
   target_link_libraries(test_${name} PRIVATE sai_core)

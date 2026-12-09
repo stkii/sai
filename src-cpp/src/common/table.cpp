@@ -85,24 +85,27 @@ ParsedNumber ParseNumber(std::string_view cell) {
     return {std::strtod(text.c_str(), nullptr), false};
 }
 
-std::vector<NumericColumn> ToNumericColumns(
-    const std::vector<std::string>& headers,
-    const std::vector<std::vector<std::optional<std::string>>>& rows) {
+NumericColumn ToNumericColumn(const std::string& name, const Rows& rows, std::size_t j) {
+    NumericColumn column{name, {}, 0};
+    column.values.reserve(rows.size());
+    for (const auto& row : rows) {
+        if (j >= row.size() || !row[j]) {
+            column.values.push_back(kMissing);
+            continue;
+        }
+        const ParsedNumber parsed = ParseNumber(*row[j]);
+        column.values.push_back(parsed.value);
+        if (parsed.failed) ++column.failed;
+    }
+    return column;
+}
+
+std::vector<NumericColumn> ToNumericColumns(const std::vector<std::string>& headers,
+                                            const Rows& rows) {
     std::vector<NumericColumn> columns;
     columns.reserve(headers.size());
     for (std::size_t j = 0; j < headers.size(); ++j) {
-        NumericColumn column{headers[j], {}, 0};
-        column.values.reserve(rows.size());
-        for (const auto& row : rows) {
-            if (j >= row.size() || !row[j]) {
-                column.values.push_back(kMissing);
-                continue;
-            }
-            const ParsedNumber parsed = ParseNumber(*row[j]);
-            column.values.push_back(parsed.value);
-            if (parsed.failed) ++column.failed;
-        }
-        columns.push_back(std::move(column));
+        columns.push_back(ToNumericColumn(headers[j], rows, j));
     }
     return columns;
 }

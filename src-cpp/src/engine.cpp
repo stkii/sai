@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "sai/common/table.hpp"
+#include "sai/methods/anova.hpp"
 #include "sai/methods/correlation.hpp"
 #include "sai/methods/describe.hpp"
 #include "sai/methods/distance.hpp"
@@ -16,7 +17,6 @@ namespace sai {
 namespace {
 
 using nlohmann::json;
-using Rows = std::vector<std::vector<std::optional<std::string>>>;
 using Method = json (*)(const std::vector<NumericColumn>&, std::size_t, const json&);
 
 Method FindMethod(const json& name) {
@@ -74,12 +74,16 @@ Rows ParseRows(const json& input) {
 
 nlohmann::json Run(const nlohmann::json& request) {
     if (!request.is_object()) throw std::runtime_error("入力がオブジェクトではありません");
-    const Method method = FindMethod(Field(request, "method"));
+    // 分散分析は要因の文字列をそのまま使うため、数値化した列ではなく読み込んだ行を受け取る。
+    const bool reads_text = Field(request, "method") == "anova";
+    const Method method = reads_text ? nullptr : FindMethod(Field(request, "method"));
 
     const std::vector<std::string> headers = ParseHeaders(Field(request, "headers"));
     const Rows rows = ParseRows(Field(request, "rows"));
-    const std::vector<NumericColumn> columns = ToNumericColumns(headers, rows);
     const json options = request.value("options", json::object());
+    if (reads_text) return RunAnova(headers, rows, options);
+
+    const std::vector<NumericColumn> columns = ToNumericColumns(headers, rows);
     const std::string coercion = CoercionNote(columns);
 
     json result;
