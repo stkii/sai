@@ -12,7 +12,7 @@ use crate::models::{
 
 /// C++ エンジンへ移行済みのメソッド。ここにないものは R が実行する。
 /// エンジンの失敗を R で代替することはしない (利用者に見えないまま計算の実装が替わる)。
-const ENGINE_METHODS: &[&str] = &["describe", "correlation", "distance"];
+const ENGINE_METHODS: &[&str] = &["describe", "correlation", "distance", "regression"];
 
 pub struct AnalysisService {
     cache: Arc<DatasetCache>,
@@ -134,7 +134,15 @@ mod tests {
                             .unwrap();
         assert_eq!(result.sections[0].table.rows[0], ["a", "—", "1.414"]);
 
-        assert!(service.run(Some(&key), "regression", &["a".into()], None)
+        // 2 件では残差の自由度がなく、エンジンのメッセージで失敗する。
+        assert!(service.run(Some(&key),
+                            "regression",
+                            &["a".into(), "b".into()],
+                            Some(json!({"dependent": "a"})))
+                       .unwrap_err()
+                       .contains("観測数に対してモデルの項が多すぎます"));
+
+        assert!(service.run(Some(&key), "factor", &["a".into()], None)
                        .unwrap_err()
                        .contains("Rscript"));
     }

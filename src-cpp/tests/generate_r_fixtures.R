@@ -336,6 +336,154 @@ for (standardize in c("z", "range", "rescale", "max", "mean", "sd")) {
 write_cases(distance_cases, "distance_cases.json")
 
 cat(sprintf("distance cases: %d\n", length(distance_cases)))
+
+# ---- 有意確率の整形 (.FmtP) -------------------------------------------------
+
+# 乱数を使う節が後に続くため、独立した seed を置く。
+set.seed(20261210)
+p_values <- c(
+  0, 1, NaN, 0.5, 0.0005, 0.000999999, 0.001, 0.0010000001, 0.0094999, 0.0095, 0.0099,
+  0.0099999999, 0.01, 0.010001, 0.0494999, 0.0495, 0.0497, 0.04999999999, 0.05, 0.0500001,
+  0.0625, 0.1875, 0.9995, 10^runif(300, -4, 0), 0.05 - 10^runif(100, -9, -3),
+  0.01 - 10^runif(100, -9, -3)
+)
+write_lines(
+  sprintf("%s\t%s", sprintf("%.17g", p_values), vapply(p_values, .FmtP, character(1))),
+  "fmt_p.tsv"
+)
+
+# ---- 回帰 (lm) ---------------------------------------------------------------
+
+# 共線性が弱く、どの項も除外されないデータだけを使う。除外の規則は R と異なる。
+n <- 60
+a <- rnorm(n)
+b <- 0.4 * a + rnorm(n)
+c3 <- rnorm(n)
+fits <- list(
+  one = list(y = 2 + 0.5 * a + rnorm(n), x = list(a)),
+  three = list(y = 1 + a - b + 0.2 * c3 + rnorm(n), x = list(a, b, c3)),
+  interaction = list(y = a + b + 0.7 * a * b + rnorm(n), x = list(a, b, a * b)),
+  strong = list(y = 3 * a + rnorm(n, sd = 1e-3), x = list(a, c3)),
+  weak = list(y = rnorm(n), x = list(a, b, c3)),
+  large_offset = list(y = 1e6 + a + rnorm(n), x = list(1e6 + a, 1e3 + b)),
+  scales = list(y = a + rnorm(n), x = list(a * 1e5, c3 * 1e-5)),
+  small = list(y = c(2, 4, 3, 7, 6), x = list(c(1, 2, 3, 4, 5), c(2, 1, 4, 3, 6)))
+)
+roundtrip <- function(x) jsonlite::fromJSON(to_json(as.numeric(x)))
+fit_rows <- vapply(names(fits), function(name) {
+  y <- roundtrip(fits[[name]]$y)
+  x <- lapply(fits[[name]]$x, roundtrip)
+  frame <- as.data.frame(setNames(x, paste0("x", seq_along(x))))
+  frame$y <- y
+  s <- summary(lm(y ~ ., data = frame))
+  f <- s$fstatistic
+  slopes <- unname(coef(lm(y ~ ., data = frame)))[-1]
+  to_json(list(
+    name = name, y = y, x = x,
+    coefficients = lapply(seq_len(nrow(s$coefficients)), function(i) unname(s$coefficients[i, ])),
+    betas = as.list(slopes * vapply(x, sd, numeric(1)) / sd(y)),
+    r_squared = s$r.squared, adjusted = s$adj.r.squared, sigma = s$sigma,
+    f = unname(f[1]), f_p = unname(pf(f[1], f[2], f[3], lower.tail = FALSE)),
+    df = unname(f[3])
+  ))
+}, character(1))
+
+t_grid <- expand.grid(t = c(0, 1e-8, 0.01, 0.5, 1, 2, 5, 40, 1000, -3), df = c(1, 2, 5, 30, 1000, 1e6))
+t_grid$p <- 2 * pt(abs(t_grid$t), t_grid$df, lower.tail = FALSE)
+f_grid <- expand.grid(f = c(1e-6, 0.1, 1, 3, 10, 100, 1e4), df1 = c(1, 2, 7, 40), df2 = c(1, 4, 30, 1000, 1e6))
+f_grid$p <- pf(f_grid$f, f_grid$df1, f_grid$df2, lower.tail = FALSE)
+grid_rows <- function(g) vapply(seq_len(nrow(g)), function(i) to_json(as.list(g[i, ])), character(1))
+write_lines(
+  c(
+    '{"fits":[', paste(fit_rows, collapse = ",\n"),
+    '],"t":[', paste(grid_rows(t_grid), collapse = ",\n"),
+    '],"f":[', paste(grid_rows(f_grid), collapse = ",\n"), "]}"
+  ),
+  "regression.json"
+)
+
+# ---- 回帰 (cli.R の実行結果) -------------------------------------------------
+
+reg <- function(columns, ..., rows = NULL) {
+  options <- list(...)
+  request(columns, if (length(options) > 0) options, rows, method = "regression")
+}
+base <- list(
+  y = chr(round(10 + a + b + rnorm(n), 3)), a = chr(round(a, 3)),
+  b = chr(round(b, 3)), c = chr(round(c3, 3))
+)
+gappy <- base
+gappy$a[c(3, 10)] <- ""
+gappy$y[7] <- NA
+likert <- list(
+  y = as.character(sample(1:7, 80, TRUE)), q1 = as.character(sample(1:5, 80, TRUE)),
+  q2 = as.character(sample(1:5, 80, TRUE)), q3 = as.character(sample(1:5, 80, TRUE))
+)
+tiny <- list(y = c("2", "4", "3", "7", "6"), a = c("1", "2", "3", "4", "5"), b = c("2", "1", "4", "3", "6"))
+pair <- function(x, y) list(x, y)
+
+regression_cases <- list(
+  one_predictor = reg(base[c("y", "a")], dependent = "y"),
+  three_predictors = reg(base, dependent = "y"),
+  dependent_last = reg(base[c("a", "b", "y")], dependent = "y"),
+  explicit_flags = reg(base, dependent = "y", allInteractions = FALSE, interactions = list()),
+  one_interaction = reg(base, dependent = "y", interactions = list(pair("a", "b"))),
+  reversed_pair = reg(base, dependent = "y", interactions = list(pair("c", "a"), pair("b", "a"))),
+  duplicate_pair = reg(base, dependent = "y", interactions = list(pair("a", "b"), pair("b", "a"))),
+  all_interactions = reg(base, dependent = "y", allInteractions = TRUE),
+  all_overrides_pairs = reg(base, dependent = "y", allInteractions = TRUE, interactions = list(pair("b", "c"))),
+  all_with_one_predictor = reg(base[c("y", "a")], dependent = "y", allInteractions = TRUE),
+  listwise = reg(gappy, dependent = "y"),
+  likert = reg(likert, dependent = "y"),
+  likert_interactions = reg(likert, dependent = "y", allInteractions = TRUE),
+  small = reg(tiny, dependent = "y"),
+  non_numeric = reg(list(y = c("1", "3", "2", "6", "x"), a = c("1", "2", "3", "4", "5")), dependent = "y"),
+  no_dependent = reg(tiny),
+  empty_dependent = reg(tiny, dependent = ""),
+  unknown_dependent = reg(tiny, dependent = "z"),
+  no_predictors = reg(tiny["y"], dependent = "y"),
+  short_pair = reg(tiny, dependent = "y", interactions = list(list("a"))),
+  pair_with_dependent = reg(tiny, dependent = "y", interactions = list(pair("a", "y"))),
+  invalid_pair_with_all = reg(tiny, dependent = "y", allInteractions = TRUE, interactions = list(pair("a", "z"))),
+  too_few_cases = reg(list(y = c("1", ""), a = c("2", "3")), dependent = "y"),
+  saturated = reg(list(y = c("1", "3"), a = c("1", "2")), dependent = "y"),
+  too_many_terms = reg(
+    list(y = c("1", "3", "2", "5"), a = c("1", "2", "3", "4"), b = c("2", "1", "4", "9"), c = c("5", "3", "4", "1")),
+    dependent = "y", allInteractions = TRUE
+  )
+)
+# 標準化係数は R の出力にない。同じ項で lm を当てはめ直し、b × sd(x) / sd(y) で求めて列を足す。
+with_beta <- function(input, result) {
+  if (!startsWith(result, '"output":')) return(result)
+  out <- jsonlite::fromJSON(sub('^"output":', "", result), simplifyVector = FALSE)
+  table <- out$sections[[1]]$table
+  data <- .AsNumericDf(.RowsFromTable(input$rows), unlist(input$headers))
+  data <- data[complete.cases(data), , drop = FALSE]
+  y <- data[[input$options$dependent]]
+  terms <- vapply(table$rows, `[[`, "", 1)[-1]
+  columns <- lapply(terms, function(term) {
+    Reduce(`*`, lapply(strsplit(term, " × ", fixed = TRUE)[[1]], function(v) data[[v]]))
+  })
+  frame <- as.data.frame(setNames(columns, paste0("t", seq_along(columns))))
+  frame$y <- y
+  betas <- c("—", vapply(seq_along(columns), function(i) {
+    .FmtNum(unname(coef(lm(y ~ ., data = frame))[i + 1]) * sd(columns[[i]]) / sd(y))
+  }, character(1)))
+  # C++ の見出しは半角の "#"。R は全角の "＃" を返す
+  table$headers[[1]] <- "#"
+  table$headers <- append(table$headers, list("標準化係数"), after = 3)
+  table$rows <- Map(function(row, beta) append(row, list(beta), after = 3), table$rows, betas)
+  out$sections[[1]]$table <- table
+  sprintf('"output":%s', to_json(out))
+}
+regression_rows <- vapply(names(regression_cases), function(case) {
+  input <- regression_cases[[case]]
+  sprintf('{"name":%s,"input":%s,%s}', to_json(case), to_json(input), with_beta(input, run_cli(input)))
+}, character(1))
+write_lines(c("[", paste(regression_rows, collapse = ",\n"), "]"), "regression_cases.json")
+cat(sprintf("fmt_p: %d, regression: %d fits, %d cases\n", length(p_values), length(fits), length(regression_cases)))
+
+
 cat(sprintf(
   "fmt_num: %d, coerce: %d, describe: %d, correlation: %d + %d, correlation cases: %d\n",
   length(values), length(strings), length(cases), length(correlation_rows), nrow(grid),

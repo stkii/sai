@@ -14,9 +14,12 @@ add_library(sai_core STATIC
   src/methods/correlation.cpp
   src/methods/describe.cpp
   src/methods/distance.cpp
+  src/methods/regression.cpp
   src/stats/correlation.cpp
   src/stats/descriptive.cpp
   src/stats/distance.cpp
+  src/stats/distribution.cpp
+  src/stats/regression.cpp
 )
 target_include_directories(sai_core PUBLIC include)
 target_include_directories(sai_core SYSTEM PUBLIC external)

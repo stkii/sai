@@ -44,14 +44,6 @@ Options ParseOptions(const json& input) {
     return options;
 }
 
-const char* Stars(double p) {
-    // NaN はどの比較も偽になり、星を付けない。
-    if (p < 0.001) return "***";
-    if (p < 0.01) return "**";
-    if (p < 0.05) return "*";
-    return "";
-}
-
 // 上三角だけに係数と有意水準の星を並べる。
 json Table(const std::vector<NumericColumn>& columns, correlation::Method method) {
     std::vector<std::string> names;
