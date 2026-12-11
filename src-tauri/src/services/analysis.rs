@@ -17,7 +17,8 @@ const ENGINE_METHODS: &[&str] = &["describe",
                                   "distance",
                                   "regression",
                                   "anova",
-                                  "factor"];
+                                  "factor",
+                                  "reliability"];
 
 pub struct AnalysisService {
     cache: Arc<DatasetCache>,
@@ -177,7 +178,15 @@ mod tests {
                        .unwrap_err()
                        .contains("有効な観測が不足しています"));
 
-        assert!(service.run(Some(&key), "reliability", &["a".into()], None)
+        // a と b は差が一定なので、2 項目の α は 1 になる。
+        let result = service.run(Some(&key),
+                                 "reliability",
+                                 &["a".into(), "b".into()],
+                                 Some(json!({"coefficient": "alpha"})))
+                            .unwrap();
+        assert_eq!(result.sections[0].table.rows[0], ["2", "1"]);
+
+        assert!(service.run(Some(&key), "mds", &["a".into()], None)
                        .unwrap_err()
                        .contains("Rscript"));
     }

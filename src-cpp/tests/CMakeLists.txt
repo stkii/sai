@@ -1,5 +1,5 @@
 foreach(name anova anova_method coerce correlation correlation_method descriptive describe distance distance_method
-        factor factor_method format regression regression_method)
+        factor factor_method format regression regression_method reliability reliability_method)
   add_executable(test_${name} test_${name}.cpp)
   target_link_libraries(test_${name} PRIVATE sai_core)
   target_compile_definitions(test_${name} PRIVATE

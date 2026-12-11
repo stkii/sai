@@ -13,6 +13,7 @@
 #include "sai/methods/distance.hpp"
 #include "sai/methods/factor.hpp"
 #include "sai/methods/regression.hpp"
+#include "sai/methods/reliability.hpp"
 
 namespace sai {
 namespace {
@@ -26,6 +27,7 @@ Method FindMethod(const json& name) {
     if (name == "distance") return RunDistance;
     if (name == "regression") return RunRegression;
     if (name == "factor") return RunFactor;
+    if (name == "reliability") return RunReliability;
     throw std::runtime_error("未対応の分析メソッド: " +
                              (name.is_string() ? name.get<std::string>() : name.dump()));
 }

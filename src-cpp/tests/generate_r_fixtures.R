@@ -751,6 +751,95 @@ newton_rows <- vapply(newton_inputs, function(case) {
 write_lines(c("[", paste(newton_rows, collapse = ",\n"), "]"), "factor_newton.json")
 cat(sprintf("factor: %d cases, %d ML/ULS fits\n", length(factor_cases), length(newton_rows) * 2))
 
+# ---- 信頼性 ------------------------------------------------------------------
+
+# α は cli.R の実行結果。ω は R 版 (1 因子モデル) と定義が違うため、期待値を定義式から作る。
+set.seed(20261212)
+scale_items <- function(k, n) {
+  f <- rnorm(n)
+  setNames(
+    lapply(seq_len(k), function(i) chr(round(f * runif(1, 0.5, 1.1) + rnorm(n, sd = runif(1, 0.4, 1)), 3))),
+    paste0("i", seq_len(k))
+  )
+}
+two <- scale_items(2, 60)
+three <- scale_items(3, 80)
+six <- scale_items(6, 250)
+gaps <- six
+gaps$i1[c(2, 9)] <- ""
+gaps$i4[30] <- NA
+likert_items <- setNames(lapply(1:5, function(j) {
+  as.character(pmin(5, pmax(1, round(3 + rep(c(-1, 0, 1), 40) + rnorm(120, sd = 0.9)))))
+}), paste0("q", 1:5))
+reversed <- six
+reversed$i3 <- chr(-as.numeric(six$i3))
+rel <- function(columns, coefficient) {
+  request(columns, list(coefficient = coefficient), method = "reliability")
+}
+
+alpha_cases <- list(
+  alpha_two = rel(two, "alpha"),
+  alpha_three = rel(three, "alpha"),
+  alpha_six = rel(six, "alpha"),
+  alpha_listwise = rel(gaps, "alpha"),
+  alpha_likert = rel(likert_items, "alpha"),
+  alpha_reversed = rel(reversed, "alpha"),
+  alpha_one_item = rel(six["i1"], "alpha"),
+  alpha_constant = rel(c(six[1:2], list(k = rep("3", 250))), "alpha"),
+  omega_two_items = rel(two, "omega"),
+  omega_too_few_cases = rel(lapply(six, head, 6), "omega"),
+  omega_constant = rel(c(six[1:3], list(k = rep("3", 250))), "omega"),
+  unknown_coefficient = rel(six, "bogus"),
+  too_few_cases = rel(lapply(six, head, 1), "alpha")
+)
+
+# λ_i = ( Σ_{r<s; r,s≠i} v_ir v_is / Σ_{r<s; r,s≠i} v_rs )^(1/2),  ω = (Σλ)² / 1'V1
+omega_by_definition <- function(v) {
+  lambda <- vapply(seq_len(ncol(v)), function(i) {
+    pairs <- combn(setdiff(seq_len(ncol(v)), i), 2)
+    sqrt(sum(v[i, pairs[1, ]] * v[i, pairs[2, ]]) / sum(v[cbind(pairs[1, ], pairs[2, ])]))
+  }, numeric(1))
+  sum(lambda)^2 / sum(v)
+}
+omega_case <- function(name, columns) {
+  x <- sapply(columns, function(col) suppressWarnings(as.numeric(col)))
+  complete <- x[complete.cases(x), , drop = FALSE]
+  v <- cov(complete)
+  k <- ncol(v)
+  deleted <- if (k > 3) {
+    vapply(seq_len(k), function(i) omega_by_definition(v[-i, -i]), numeric(1))
+  } else {
+    rep(NA_real_, k)
+  }
+  output <- list(
+    sections = list(
+      list(title = "信頼性統計", table = list(
+        headers = list("項目数", "McDonaldのω"),
+        rows = list(list(as.character(k), .FmtNum(omega_by_definition(v))))
+      )),
+      list(title = "項目削除時の信頼性", table = list(
+        headers = list("項目", "削除時ω"),
+        rows = lapply(seq_len(k), function(i) list(colnames(v)[i], .FmtNum(deleted[i])))
+      ))
+    ),
+    n = nrow(complete)
+  )
+  removed <- nrow(x) - nrow(complete)
+  if (removed > 0) output$n_note <- .ListwiseNote(removed)
+  sprintf('{"name":%s,"input":%s,"output":%s}', to_json(name), to_json(rel(columns, "omega")), to_json(output))
+}
+reliability_rows <- c(
+  vapply(names(alpha_cases), function(case) {
+    sprintf('{"name":%s,"input":%s,%s}', to_json(case), to_json(alpha_cases[[case]]), run_cli(alpha_cases[[case]]))
+  }, character(1)),
+  omega_case("omega_three", three),
+  omega_case("omega_six", six),
+  omega_case("omega_listwise", gaps),
+  omega_case("omega_likert", likert_items)
+)
+write_lines(c("[", paste(reliability_rows, collapse = ",\n"), "]"), "reliability_cases.json")
+cat(sprintf("reliability: %d cases\n", length(reliability_rows)))
+
 cat(sprintf(
   "fmt_num: %d, coerce: %d, describe: %d, correlation: %d + %d, correlation cases: %d\n",
   length(values), length(strings), length(cases), length(correlation_rows), nrow(grid),
