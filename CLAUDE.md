@@ -55,10 +55,6 @@ For methods that still run on R: when an R package's default differs from SPSS, 
 
 This is a project-wide default, so do not annotate individual call sites with "to match SPSS" comments. When a comment is warranted, state the statistical reason itself (which estimator or formula, and how it differs from the package default) rather than the software being matched.
 
-## Project-Specific Review Notes
-
-- Power analysis results are intentionally not persisted in the analysis log. Treat this as the current product specification, not a defect, unless the user explicitly asks to change that behavior.
-
 ## Agent Communication Policy
 
 - Thinking (internal reasoning, planning, notes) may be in Japanese or English.
