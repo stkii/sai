@@ -11,6 +11,7 @@
 #include "sai/methods/correlation.hpp"
 #include "sai/methods/describe.hpp"
 #include "sai/methods/distance.hpp"
+#include "sai/methods/factor.hpp"
 #include "sai/methods/regression.hpp"
 
 namespace sai {
@@ -24,6 +25,7 @@ Method FindMethod(const json& name) {
     if (name == "correlation") return RunCorrelation;
     if (name == "distance") return RunDistance;
     if (name == "regression") return RunRegression;
+    if (name == "factor") return RunFactor;
     throw std::runtime_error("未対応の分析メソッド: " +
                              (name.is_string() ? name.get<std::string>() : name.dump()));
 }

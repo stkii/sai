@@ -12,7 +12,12 @@ use crate::models::{
 
 /// C++ エンジンへ移行済みのメソッド。ここにないものは R が実行する。
 /// エンジンの失敗を R で代替することはしない (利用者に見えないまま計算の実装が替わる)。
-const ENGINE_METHODS: &[&str] = &["describe", "correlation", "distance", "regression", "anova"];
+const ENGINE_METHODS: &[&str] = &["describe",
+                                  "correlation",
+                                  "distance",
+                                  "regression",
+                                  "anova",
+                                  "factor"];
 
 pub struct AnalysisService {
     cache: Arc<DatasetCache>,
@@ -163,7 +168,16 @@ mod tests {
         assert_eq!(result.n, Some(6));
         assert_eq!(result.n_note, None);
 
-        assert!(service.run(Some(&key), "factor", &["a".into()], None)
+        // 2 件では因子分析の観測数が足りず、エンジンのメッセージで失敗する。
+        assert!(service.run(Some(&key),
+                            "factor",
+                            &["a".into(), "b".into()],
+                            Some(json!({"method": "PAF", "nfactorsMode": "fixed", "nfactors": 1,
+                                        "rotation": "none", "na": "complete.obs"})))
+                       .unwrap_err()
+                       .contains("有効な観測が不足しています"));
+
+        assert!(service.run(Some(&key), "reliability", &["a".into()], None)
                        .unwrap_err()
                        .contains("Rscript"));
     }

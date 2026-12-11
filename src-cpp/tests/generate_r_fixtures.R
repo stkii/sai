@@ -4,6 +4,8 @@
 # 使い方 (リポジトリルートから。R_LIBS には jsonlite / psych / EFAtools / smacof が
 # 入ったライブラリを指定する):
 #   R_LIBS=<library path> Rscript --vanilla src-cpp/tests/generate_r_fixtures.R
+# 因子分析の期待値は fixtures/factor_spss.json の相関行列を使う。このファイルは
+# generate_spss_factor_fixture.R が作る。
 
 script_path <- sub("--file=", "", grep("--file=", commandArgs(FALSE), value = TRUE)[1])
 tests_dir <- dirname(normalizePath(script_path))
@@ -677,6 +679,77 @@ anova_rows <- vapply(names(anova_cases), function(case) {
 write_lines(c("[", paste(anova_rows, collapse = ",\n"), "]"), "anova_cases.json")
 cat(sprintf("anova: %d between, %d within, %d chi-square, %d cases\n", length(between_designs), length(within_designs), nrow(chi_grid), length(anova_cases)))
 
+
+# ---- 因子分析 (cli.R の実行結果) ---------------------------------------------
+
+# C++ 版は EFAtools と打ち切りの条件や最適化の方法が違うため、テストは数値を許容誤差つきで比べる。
+# 因子が 1 つの分析は R 版がエラーになる (寄与率の表で存在しない行を参照する) ため、含めない。
+set.seed(20261211)
+fa_n <- 300
+g <- rnorm(fa_n)
+f1 <- g + rnorm(fa_n)
+f2 <- g + rnorm(fa_n)
+item <- function(f, loading) chr(round(loading * f + rnorm(fa_n, sd = 0.9), 3))
+two_factors <- list(
+  v1 = item(f1, 0.8), v2 = item(f2, 0.75), v3 = item(f1, 0.7), v4 = item(f2, 0.8),
+  v5 = item(f1, 0.6), v6 = item(f2, 0.65), v7 = item(f1, 0.55)
+)
+holes <- two_factors
+holes$v1[c(3, 8)] <- ""
+holes$v6[15] <- ""
+fa <- function(columns, ...) {
+  options <- modifyList(list(
+    method = "PAF", nfactorsMode = "fixed", nfactors = 2, rotation = "none",
+    na = "complete.obs", sortByFactor = FALSE
+  ), list(...))
+  request(columns, options, method = "factor")
+}
+grid <- expand.grid(
+  method = c("PAF", "ML", "ULS"), rotation = c("none", "varimax", "promax"),
+  stringsAsFactors = FALSE
+)
+factor_cases <- c(
+  setNames(
+    lapply(seq_len(nrow(grid)), function(i) {
+      fa(two_factors, method = grid$method[i], rotation = grid$rotation[i])
+    }),
+    paste(grid$method, grid$rotation, sep = "_")
+  ),
+  list(
+    guttman = fa(two_factors, nfactorsMode = "guttman", rotation = "varimax"),
+    sorted = fa(two_factors, rotation = "promax", sortByFactor = TRUE),
+    listwise = fa(holes, rotation = "varimax"),
+    pairwise = fa(holes, rotation = "varimax", na = "pairwise.complete.obs"),
+    unknown_method = fa(two_factors, method = "MINRES"),
+    unknown_rotation = fa(two_factors, rotation = "oblimin"),
+    unknown_na = fa(two_factors, na = "all.obs"),
+    zero_factors = fa(two_factors, nfactors = 0),
+    too_few = fa(lapply(two_factors, head, 5)),
+    guttman_too_many = fa(list(
+      a = c("1", "2", "3", "4", "5", "6", "7", "8"),
+      b = c("1", "2", "3", "4", "5", "6", "8", "7"),
+      c = c("5", "1", "8", "2", "7", "3", "6", "4"),
+      d = c("5", "1", "8", "2", "7", "3", "4", "6")
+    ), nfactorsMode = "guttman")
+  )
+)
+write_cases(factor_cases, "factor_cases.json")
+
+# 最尤法と最小二乗法の回転なしの負荷量。相関行列は factor_spss.json (SPSS の照合用) のもの。
+newton_inputs <- jsonlite::fromJSON(file.path(fixtures, "factor_spss.json"), simplifyVector = FALSE)
+newton_rows <- vapply(newton_inputs, function(case) {
+  r <- do.call(rbind, lapply(case$correlation, unlist))
+  loadings <- function(method) {
+    fit <- suppressMessages(suppressWarnings(EFAtools::EFA(
+      r, n_factors = length(case$paf[[1]]), N = 500, method = method, rotation = "none", type = "SPSS"
+    )))
+    m <- unname(unclass(fit$unrot_loadings))
+    lapply(seq_len(nrow(m)), function(i) m[i, ])
+  }
+  to_json(list(name = case$name, ML = loadings("ML"), ULS = loadings("ULS")))
+}, character(1))
+write_lines(c("[", paste(newton_rows, collapse = ",\n"), "]"), "factor_newton.json")
+cat(sprintf("factor: %d cases, %d ML/ULS fits\n", length(factor_cases), length(newton_rows) * 2))
 
 cat(sprintf(
   "fmt_num: %d, coerce: %d, describe: %d, correlation: %d + %d, correlation cases: %d\n",

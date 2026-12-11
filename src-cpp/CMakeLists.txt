@@ -15,6 +15,7 @@ add_library(sai_core STATIC
   src/methods/correlation.cpp
   src/methods/describe.cpp
   src/methods/distance.cpp
+  src/methods/factor.cpp
   src/methods/regression.cpp
   src/stats/anova_between.cpp
   src/stats/anova_within.cpp
@@ -22,6 +23,9 @@ add_library(sai_core STATIC
   src/stats/descriptive.cpp
   src/stats/distance.cpp
   src/stats/distribution.cpp
+  src/stats/factor_extraction.cpp
+  src/stats/factor_rotation.cpp
+  src/stats/matrix.cpp
   src/stats/regression.cpp
 )
 target_include_directories(sai_core PUBLIC include)
