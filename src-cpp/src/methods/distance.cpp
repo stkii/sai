@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "sai/common/report.hpp"
+#include "sai/methods/proximity.hpp"
 #include "sai/stats/distance.hpp"
 
 namespace sai {
@@ -17,6 +18,7 @@ namespace {
 using nlohmann::json;
 using distance::Measure;
 using distance::Standardization;
+using proximity::Objects;
 using Series = std::vector<double>;
 
 constexpr std::size_t kMinVariables = 2;
@@ -26,13 +28,6 @@ constexpr double kSignificantDigits = 4;
 constexpr double kMaxDecimals = 6;
 // 0 でない有限の値がないときの小数桁
 constexpr std::int32_t kDefaultDecimals = 3;
-
-constexpr std::pair<const char*, Measure> kMeasures[] = {
-    {"euclid", Measure::kEuclid},         {"seuclid", Measure::kSquaredEuclid},
-    {"chebychev", Measure::kChebychev},   {"block", Measure::kBlock},
-    {"minkowski", Measure::kMinkowski},   {"correlation", Measure::kCorrelation},
-    {"cosine", Measure::kCosine},
-};
 
 constexpr std::pair<const char*, Standardization> kStandardizations[] = {
     {"none", Standardization::kNone},       {"z", Standardization::kZ},
@@ -48,12 +43,6 @@ struct Options {
     bool standardize_by_variable = true;
     // 指定された値のまま。Minkowski を使うときだけ検証する。
     json minkowski_p;
-};
-
-// 距離を測る対象 (変数またはケース) と、その表示名
-struct Objects {
-    std::vector<std::string> labels;
-    std::vector<Series> series;
 };
 
 template <class Value, std::size_t Size>
@@ -78,65 +67,13 @@ Options ParseOptions(const json& input) {
     Options options;
     options.between_variables =
         ParseEither(object, "between", "variables", "cases", "未対応の計算対象: ");
-    options.measure =
-        Lookup(kMeasures, ParseChoice(object, "measure", "euclid"), "未対応の測度: ");
+    options.measure = proximity::ParseMeasure(ParseChoice(object, "measure", "euclid"));
     options.standardization = Lookup(
         kStandardizations, ParseChoice(object, "standardize", "none"), "未対応の標準化: ");
     options.standardize_by_variable = ParseEither(object, "standardizeBy", "variable", "case",
                                                   "未対応の標準化の適用単位: ");
     options.minkowski_p = object.value("minkowskiP", json());
     return options;
-}
-
-double MinkowskiOrder(const json& value) {
-    if (value.is_null()) return distance::kDefaultMinkowskiOrder;
-    const double order = value.is_number() ? value.get<double>() : 0;
-    if (!std::isfinite(order) || order <= 0) {
-        throw std::runtime_error("Minkowski の次数 p は正の数で指定してください");
-    }
-    return order;
-}
-
-std::string Join(const std::vector<std::string>& items) {
-    std::string joined;
-    for (const auto& item : items) {
-        if (!joined.empty()) joined += ", ";
-        joined += item;
-    }
-    return joined;
-}
-
-// 無限大があると、差が定義できない組や標準化できない系列ができるため、計算しない。
-void RejectInfinity(const std::vector<NumericColumn>& columns) {
-    std::vector<std::string> names;
-    for (const auto& column : columns) {
-        const bool infinite = std::any_of(column.values.begin(), column.values.end(),
-                                          [](double value) { return std::isinf(value); });
-        if (infinite) names.push_back(column.name);
-    }
-    if (!names.empty()) {
-        throw std::runtime_error("無限大を含むため距離を計算できません: " + Join(names));
-    }
-}
-
-Objects Variables(const CompleteCases& data) {
-    Objects variables;
-    for (const auto& column : data.columns) {
-        variables.labels.push_back(column.name);
-        variables.series.push_back(column.values);
-    }
-    return variables;
-}
-
-// ケースの表示名は、元データの行番号 (1 始まり)。
-Objects Cases(const CompleteCases& data) {
-    Objects cases;
-    for (std::size_t i = 0; i < data.rows.size(); ++i) {
-        cases.labels.push_back(std::to_string(data.rows[i] + 1));
-        Series& series = cases.series.emplace_back();
-        for (const auto& column : data.columns) series.push_back(column.values[i]);
-    }
-    return cases;
 }
 
 // 系列ごとに標準化し、代替式を使った系列の名前を返す。
@@ -162,8 +99,8 @@ std::vector<Series> Transpose(const std::vector<Series>& series) {
 // 標準化の単位は、距離を測る対象とは独立に選べる。
 std::pair<Objects, std::vector<std::string>> Prepare(const CompleteCases& data,
                                                      const Options& options) {
-    Objects variables = Variables(data);
-    Objects cases = Cases(data);
+    Objects variables = proximity::Variables(data);
+    Objects cases = proximity::Cases(data);
     Objects& unit = options.standardize_by_variable ? variables : cases;
     std::vector<std::string> degenerate = StandardizeEach(unit, options.standardization);
 
@@ -173,31 +110,6 @@ std::pair<Objects, std::vector<std::string>> Prepare(const CompleteCases& data,
     Objects& target = options.between_variables ? variables : cases;
     target.series = Transpose(unit.series);
     return {std::move(target), std::move(degenerate)};
-}
-
-// 対称な近接行列。対角は同じ対象どうしなので、類似度は 1、距離は 0。
-std::vector<Series> ProximityMatrix(const Objects& objects, const Options& options) {
-    const bool similarity = distance::IsSimilarity(options.measure);
-    const double order = options.measure == Measure::kMinkowski
-                             ? MinkowskiOrder(options.minkowski_p)
-                             : distance::kDefaultMinkowskiOrder;
-    const std::size_t size = objects.series.size();
-    std::vector<Series> matrix(size, Series(size, similarity ? 1 : 0));
-    for (std::size_t i = 0; i < size; ++i) {
-        for (std::size_t j = i + 1; j < size; ++j) {
-            const double value = distance::Proximity(objects.series[i], objects.series[j],
-                                                     options.measure, order);
-            if (similarity && std::isnan(value)) {
-                throw std::runtime_error(
-                    options.measure == Measure::kCosine
-                        ? "コサインを計算できない対象があります (値がすべて0の系列)"
-                        : "相関を計算できない対象があります (値がすべて同一の系列)");
-            }
-            matrix[i][j] = value;
-            matrix[j][i] = value;
-        }
-    }
-    return matrix;
 }
 
 std::int32_t Decimals(const std::vector<Series>& matrix) {
@@ -223,7 +135,8 @@ std::string FormatProximity(double value, std::int32_t decimals) {
 }
 
 json Table(const Objects& objects, const Options& options) {
-    const std::vector<Series> matrix = ProximityMatrix(objects, options);
+    const std::vector<Series> matrix =
+        proximity::Matrix(objects, options.measure, options.minkowski_p);
     const auto decimals = Decimals(matrix);
     return UpperTriTable(objects.labels, options.between_variables ? "変数" : "ケース",
                          [&](std::size_t i, std::size_t j) {
@@ -235,7 +148,7 @@ std::string StandardizeNote(const std::vector<std::string>& degenerate, bool by_
     if (degenerate.empty()) return "";
     return std::string("分散または範囲が0のため通常の式で標準化できない") +
            (by_variable ? "変数" : "ケース") + "があり、代替式を適用しました: " +
-           Join(degenerate);
+           proximity::Join(degenerate);
 }
 
 std::string Notes(const Options& options, const std::vector<std::string>& degenerate,
@@ -263,7 +176,7 @@ nlohmann::json RunDistance(const std::vector<NumericColumn>& columns, std::size_
     if (valid < kMinCases) {
         throw std::runtime_error("有効な観測が不足しています (リストワイズ削除後)");
     }
-    RejectInfinity(data.columns);
+    proximity::RejectInfinity(data.columns);
 
     const auto [objects, degenerate] = Prepare(data, options);
     const char* title = distance::IsSimilarity(options.measure) ? "類似度行列" : "距離行列";

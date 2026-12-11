@@ -16,6 +16,7 @@ add_library(sai_core STATIC
   src/methods/describe.cpp
   src/methods/distance.cpp
   src/methods/factor.cpp
+  src/methods/proximity.cpp
   src/methods/regression.cpp
   src/methods/reliability.cpp
   src/stats/anova_between.cpp
