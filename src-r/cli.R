@@ -21,7 +21,6 @@ source(file.path(r_dir, "regression.R"))
 source(file.path(r_dir, "reliability.R"))
 source(file.path(r_dir, "factor.R"))
 source(file.path(r_dir, "anova.R"))
-source(file.path(r_dir, "power.R"))
 # mds.R は distance.R の .DistanceMatrix を使うため後に読む
 source(file.path(r_dir, "distance.R"))
 source(file.path(r_dir, "mds.R"))
@@ -41,8 +40,7 @@ dispatch <- list(
   factor      = list(requires_data = TRUE,  data_shape = "all_numeric",          run = RunFactor),
   anova       = list(requires_data = TRUE,  data_shape = "numeric_with_factors", run = RunAnova),
   distance    = list(requires_data = TRUE,  data_shape = "all_numeric",          run = RunDistance),
-  mds         = list(requires_data = TRUE,  data_shape = "all_numeric",          run = RunMds),
-  power       = list(requires_data = FALSE, data_shape = "none",                 run = RunPower)
+  mds         = list(requires_data = TRUE,  data_shape = "all_numeric",          run = RunMds)
 )
 
 spec <- dispatch[[method]]

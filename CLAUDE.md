@@ -23,6 +23,21 @@ It allows users to perform data analysis through point-and-click operations with
   - Do not use default exports. Always use named exports.
 - Rust
   - Do not use `mod.rs`. Define modules in the `<name>.rs` format.
+- C++
+  - Always use `override` when overriding a function.
+  - Always use `nullptr` instead of `NULL`.
+  - Always use `using` type aliases instead of `typedef`.
+  - Ensure exception safety with `noexcept`.
+  - Prefer `constexpr` over `#define` whenever possible.
+  - Prefer unnamed namespaces over `static`.
+  - Do not use `int`, except for the standard `main` return type and its `argc` parameter.
+  - Do not use `using namespace std`.
+  - Do not include C standard library headers.
+  - Do not include `bits/stdc++.h`.
+  - Do not use C-style casts.
+  - Do not use magic numbers.
+  - Do not write overly long functions.
+  - Do not use inheritance carelessly; consider composition instead.
 
 ## Dark Patterns Prohibited
 
@@ -36,13 +51,9 @@ Example: If `corr_use` is invalid, silently defaulting to `"all.obs"` alters the
 
 Analysis results must match SPSS. Implement new analyses in the C++ engine (`src-cpp/`) and cover the resulting values with tests in `src-cpp/tests/`.
 
-For methods that still run on R: when an R package's default differs from SPSS, choose the option that reproduces SPSS output (for example, `psych::describe(type = 2)` for skewness/kurtosis, `EFAtools::EFA(type = "SPSS")`), and cover the resulting values with tests in `src-r/tests/testthat/`.
+For methods that still run on R: when an R package's default differs from SPSS, choose the option that reproduces SPSS output, and cover the resulting values with tests in `src-r/tests/testthat/`.
 
 This is a project-wide default, so do not annotate individual call sites with "to match SPSS" comments. When a comment is warranted, state the statistical reason itself (which estimator or formula, and how it differs from the package default) rather than the software being matched.
-
-## Project-Specific Review Notes
-
-- Power analysis results are intentionally not persisted in the analysis log. Treat this as the current product specification, not a defect, unless the user explicitly asks to change that behavior.
 
 ## Agent Communication Policy
 

@@ -8,54 +8,12 @@
 #include <stdexcept>
 #include <vector>
 
+#include "sai/stats/distribution.hpp"
+
 namespace sai::correlation {
 namespace {
 
 constexpr double kMissing = std::numeric_limits<double>::quiet_NaN();
-
-// 不完全ベータ関数の連分数展開を打ち切る条件
-constexpr double kBetaTolerance = 1e-15;
-constexpr int kBetaMaxIterations = 10000;
-
-// 不完全ベータ関数の連分数展開 (modified Lentz 法)
-double BetaContinuedFraction(double a, double b, double x) {
-    // 分母が 0 になると以降の項が壊れるため、極小の値に置き換える。
-    constexpr double kTiny = 1e-300;
-    const auto away_from_zero = [](double v) { return std::fabs(v) < kTiny ? kTiny : v; };
-
-    double c = 1;
-    double d = 1 / away_from_zero(1 - (a + b) * x / (a + 1));
-    double result = d;
-    for (int i = 1; i <= kBetaMaxIterations; ++i) {
-        const double m = i;
-        const double even = m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m));
-        d = 1 / away_from_zero(1 + even * d);
-        c = away_from_zero(1 + even / c);
-        result *= d * c;
-
-        const double odd = -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1));
-        d = 1 / away_from_zero(1 + odd * d);
-        c = away_from_zero(1 + odd / c);
-        const double step = d * c;
-        result *= step;
-        if (std::fabs(step - 1) < kBetaTolerance) return result;
-    }
-    throw std::runtime_error("有意確率の計算が収束しませんでした");
-}
-
-// 正則化不完全ベータ関数 I_x(a, b)。y = 1 - x は、x が 1 に近いときの桁落ちを避けるため
-// 呼び出し側が別に計算して渡す。
-double RegularizedBeta(double a, double b, double x, double y) {
-    if (x <= 0) return 0;
-    if (y <= 0) return 1;
-    const double log_x = x < 0.5 ? std::log(x) : std::log1p(-y);
-    const double log_y = y < 0.5 ? std::log(y) : std::log1p(-x);
-    const double front = std::exp(std::lgamma(a + b) - std::lgamma(a) - std::lgamma(b) +
-                                  a * log_x + b * log_y);
-    // 連分数が速く収束する側を使う。
-    if (x < (a + 1) / (a + b + 2)) return front * BetaContinuedFraction(a, b, x) / a;
-    return 1 - front * BetaContinuedFraction(b, a, y) / b;
-}
 
 bool IsConstant(std::span<const double> values) {
     return std::adjacent_find(values.begin(), values.end(), std::not_equal_to<>()) == values.end();
@@ -180,7 +138,7 @@ double SignificanceOfR(double r, std::size_t n) {
     const double df = static_cast<double>(n - 2);
     // 自由度 df の t 分布の両側確率は I_{df / (df + t²)}(df / 2, 1 / 2) で、
     // t を r で表すと df / (df + t²) = 1 - r² になる。
-    return RegularizedBeta(df / 2, 0.5, (1 - r) * (1 + r), r * r);
+    return distribution::RegularizedBeta(df / 2, 0.5, (1 - r) * (1 + r), r * r);
 }
 
 Correlation Correlate(std::span<const double> x, std::span<const double> y, Method method) {

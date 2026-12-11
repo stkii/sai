@@ -26,10 +26,25 @@ struct NumericColumn {
     std::size_t failed = 0;
 };
 
+// 読み込んだ行。セルの値がない (欠けている) ときは nullopt。
+using Rows = std::vector<std::vector<std::optional<std::string>>>;
+
+// 1 列を数値へ変換する。列 j が足りない行のセルは欠測。
+NumericColumn ToNumericColumn(const std::string& name, const Rows& rows, std::size_t j);
+
 // 行×列のセルを列ごとの数値へ変換する。値がない (nullopt) セルと足りないセルは欠測。
-std::vector<NumericColumn> ToNumericColumns(
-    const std::vector<std::string>& headers,
-    const std::vector<std::vector<std::optional<std::string>>>& rows);
+std::vector<NumericColumn> ToNumericColumns(const std::vector<std::string>& headers,
+                                            const Rows& rows);
+
+// リストワイズ削除の結果
+struct CompleteCases {
+    std::vector<NumericColumn> columns;
+    // 残したケースの、元の行番号 (0 始まり)
+    std::vector<std::size_t> rows;
+};
+
+// どの変数にも欠測がないケースだけを残す。rows は元の行数。
+CompleteCases DropIncompleteCases(const std::vector<NumericColumn>& columns, std::size_t rows);
 
 // 数値化に失敗した値をユーザーへ通知する注記。失敗がなければ空文字。
 std::string CoercionNote(const std::vector<NumericColumn>& columns);

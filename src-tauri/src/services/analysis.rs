@@ -12,7 +12,14 @@ use crate::models::{
 
 /// C++ エンジンへ移行済みのメソッド。ここにないものは R が実行する。
 /// エンジンの失敗を R で代替することはしない (利用者に見えないまま計算の実装が替わる)。
-const ENGINE_METHODS: &[&str] = &["describe", "correlation"];
+const ENGINE_METHODS: &[&str] = &["describe",
+                                  "correlation",
+                                  "distance",
+                                  "regression",
+                                  "anova",
+                                  "factor",
+                                  "reliability",
+                                  "mds"];
 
 pub struct AnalysisService {
     cache: Arc<DatasetCache>,
@@ -127,7 +134,65 @@ mod tests {
         assert_eq!(result.sections[0].table.note.as_deref(),
                    Some("*** p < .001, ** p < .01, * p < .05"));
 
-        assert!(service.run(Some(&key), "regression", &["a".into()], None)
+        let result = service.run(Some(&key),
+                                 "distance",
+                                 &["a".into(), "b".into()],
+                                 Some(json!({"between": "variables", "measure": "euclid"})))
+                            .unwrap();
+        assert_eq!(result.sections[0].table.rows[0], ["a", "—", "1.414"]);
+
+        // 2 件では残差の自由度がなく、エンジンのメッセージで失敗する。
+        assert!(service.run(Some(&key),
+                            "regression",
+                            &["a".into(), "b".into()],
+                            Some(json!({"dependent": "a"})))
+                       .unwrap_err()
+                       .contains("観測数に対してモデルの項が多すぎます"));
+
+        // 要因の列は文字列のまま渡り、数値化の失敗として通知されない。
+        let groups = ParsedTable { headers: vec!["g".into(), "y".into()],
+                                   rows: ["A,4", "A,5", "A,7", "B,6", "B,8", "B,9"].iter()
+                                                                                   .map(|row| {
+                                                                                       row.split(',')
+                                                                                          .map(String::from)
+                                                                                          .collect()
+                                                                                   })
+                                                                                   .collect() };
+        let groups_key = "groups".to_string();
+        service.cache.insert(groups_key.clone(), groups);
+        let result = service.run(Some(&groups_key),
+                                 "anova",
+                                 &["y".into(), "g".into()],
+                                 Some(json!({"dependent": "y", "factors": ["g"]})))
+                            .unwrap();
+        assert_eq!(result.sections[0].table.rows[0],
+                   ["g", "1", "8.167", "8.167", "3.5", "0.135"]);
+        assert_eq!(result.n, Some(6));
+        assert_eq!(result.n_note, None);
+
+        // 2 件では因子分析の観測数が足りず、エンジンのメッセージで失敗する。
+        assert!(service.run(Some(&key),
+                            "factor",
+                            &["a".into(), "b".into()],
+                            Some(json!({"method": "PAF", "nfactorsMode": "fixed", "nfactors": 1,
+                                        "rotation": "none", "na": "complete.obs"})))
+                       .unwrap_err()
+                       .contains("有効な観測が不足しています"));
+
+        // a と b は差が一定なので、2 項目の α は 1 になる。
+        let result = service.run(Some(&key),
+                                 "reliability",
+                                 &["a".into(), "b".into()],
+                                 Some(json!({"coefficient": "alpha"})))
+                            .unwrap();
+        assert_eq!(result.sections[0].table.rows[0], ["2", "1"]);
+
+        // 変数が 2 つでは対象が足りず、エンジンのメッセージで失敗する。
+        assert!(service.run(Some(&key), "mds", &["a".into(), "b".into()], None)
+                       .unwrap_err()
+                       .contains("多次元尺度構成法には3つ以上の対象が必要です"));
+
+        assert!(service.run(None, "unknown", &[], None)
                        .unwrap_err()
                        .contains("Rscript"));
     }

@@ -9,8 +9,7 @@ export type Method =
   | 'factor'
   | 'anova'
   | 'distance'
-  | 'mds'
-  | 'power';
+  | 'mds';
 
 export type AnalysisOptions = Record<string, unknown>;
 

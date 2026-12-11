@@ -21,7 +21,7 @@ import {
 
 type Source = 'raw' | 'matrix';
 type MdsType = 'ratio' | 'interval' | 'ordinal';
-type Ties = 'primary' | 'secondary' | 'tertiary';
+type Ties = 'primary' | 'secondary';
 
 export type MdsOptions = {
   source: Source;
@@ -47,8 +47,10 @@ const TYPE_OPTIONS: Choice<MdsType>[] = [
 const TIES_OPTIONS: Choice<Ties>[] = [
   { value: 'secondary', label: '同順位を保つ' },
   { value: 'primary', label: '同順位をほどく' },
-  { value: 'tertiary', label: 'ブロック単位' },
 ];
+
+/** 選べなくなった値も、保存済みの履歴では表示名で見せる */
+const TIES_LABELS = [...TIES_OPTIONS, { value: 'tertiary', label: 'ブロック単位' }];
 
 export function formatMdsOptions(o: Partial<MdsOptions>): string | null {
   const parts: string[] = [];
@@ -63,7 +65,7 @@ export function formatMdsOptions(o: Partial<MdsOptions>): string | null {
   }
   if (o.type) parts.push(`変換: ${labelOf(TYPE_OPTIONS, o.type)}`);
   if (o.type === 'ordinal' && o.ties) {
-    parts.push(`同順位の扱い: ${labelOf(TIES_OPTIONS, o.ties)}`);
+    parts.push(`同順位の扱い: ${labelOf(TIES_LABELS, o.ties)}`);
   }
   if (o.ndim !== undefined) parts.push(`次元数: ${o.ndim}`);
   return parts.length > 0 ? parts.join(' / ') : null;

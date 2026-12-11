@@ -92,13 +92,12 @@
 
 ### その他の機能
 
-- **検出力分析**：一定の効果量と検出力を得るために必要なサンプルサイズを算出します
 - **変数作成**：逆転項目を指定した尺度範囲で反転し、新しい変数として追加します
 - **分析ログ**：実行した分析を自動で記録し、後から結果を参照することができます（分析データの各値は保持しません）
 
 ## 分析アルゴリズム
 
-記述統計と相関は SAI の C++ 分析エンジンで算出します。その他の分析は、原則として R の標準パッケージ（ `base`、`stats` ）と、SAIで定義した前処理および分析フローを使用します。以下の機能については外部のライブラリやパッケージを使用しています。
+記述統計、相関、距離、回帰、分散分析、因子分析、信頼性、多次元尺度構成法は SAI の C++ 分析エンジンで算出します。その他の分析は、原則として R の標準パッケージ（ `base`、`stats` ）と、SAIで定義した前処理および分析フローを使用します。以下の機能については外部のライブラリやパッケージを使用しています。
 
 > [!WARNING]
 > 分析アルゴリズムは、現行の R から C++ へ移行予定です。
@@ -120,32 +119,11 @@
       <td>アプリ内におけるデータの受け渡し</td>
     </tr>
     <tr>
-      <td>記述統計・相関</td>
+      <td>記述統計・相関・距離・回帰・分散分析・因子分析・信頼性・多次元尺度構成法</td>
       <td>
         <a href="https://github.com/nlohmann/json">nlohmann/json</a> (C++)
       </td>
       <td>C++ の分析エンジンにおけるデータの受け渡し</td>
-    </tr>
-    <tr>
-      <td>因子分析</td>
-      <td>
-        <a href="https://cran.r-project.org/web/packages/EFAtools/index.html">EFAtools</a>
-      </td>
-      <td>因子の抽出と回転</td>
-    </tr>
-    <tr>
-      <td>信頼性</td>
-      <td>
-        <a href="https://cran.r-project.org/web/packages/psych/index.html">psych</a>
-      </td>
-      <td>Cronbach の alpha 係数、McDonald の omega 係数の算出</td>
-    </tr>
-    <tr>
-      <td>多次元尺度構成法</td>
-      <td>
-        <a href="https://cran.r-project.org/web/packages/smacof/index.html">smacof</a>
-      </td>
-      <td>距離や類似度から布置を推定し視覚化します</td>
     </tr>
     <tr>
       <td>データ読込</td>

@@ -143,6 +143,10 @@ I_{x}(a, b) = \dfrac{x^{a}(1-x)^{b}}{a\,B(a, b)} \cfrac{1}{1 + \cfrac{d_{1}}{1 +
 $`x \ge (a+1)/(a+b+2)`$ のときは収束が遅いので、$`I_{x}(a, b) = 1 - I_{1-x}(b, a)`$ により変換してから評価する。$`1-x`$ は、$`x`$ が $`1`$ に近いときの桁落ちを避けるため、$`x`$ から引かずに $`r^{2}`$ として直接与える。
 奇数番の項 $`d_{2m+1}`$ を反映したときに掛ける修正係数と $`1`$ との差が $`10^{-15}`$ 未満になれば打ち切る。$`10000`$ 回の反復で収束しないときはエラーにする。
 
+## Precision
+- 正確な値が 0 の Pearson の相関係数が、"-3.453e-17" のように表示されることがある。
+- Kendall の相関は、大きいデータでは時間制限を超えて失敗する (目安は 30 変数で 4 万 5 千件。実測からの推定)。
+
 ## References
 - IBM SPSS Statistics 32 Algorithms, "CORRELATIONS Algorithms", pp. 190–191. (Pearson)
 - IBM SPSS Statistics 32 Algorithms, "NONPAR CORR Algorithms", pp. 837–839. (Spearman, Kendall)

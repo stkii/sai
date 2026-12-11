@@ -25,15 +25,19 @@ cargo clippy --fix
 
 ## C++ 分析エンジン
 
-記述統計と相関は C++ のエンジン (`src-cpp/`) が実行します。ビルドには CMake 3.20 以上と C++20 のコンパイラが必要です。アプリのビルド (`cargo build` / `pnpm start` / `pnpm tauri build`) では `src-tauri/build.rs` がエンジンもビルドします。CMake の場所は環境変数 `CMAKE` で指定できます。
+記述統計、相関、距離、回帰、分散分析、因子分析、信頼性、多次元尺度構成法は C++ のエンジン (`src-cpp/`) が実行します。ビルドには CMake 3.20 以上と C++20 のコンパイラが必要です。アプリのビルド (`cargo build` / `pnpm start` / `pnpm tauri build`) では `src-tauri/build.rs` がエンジンもビルドします。CMake の場所は環境変数 `CMAKE` で指定できます。
 
-エンジン単体のテストは、リポジトリルートから次のように実行します。期待値は `src-cpp/tests/fixtures/` に固定しています。
+エンジン単体のテストは、リポジトリルートから次のように実行します。期待値は `src-cpp/tests/fixtures/` に固定しています。R の出力から作る期待値は `tests/generate_r_fixtures.R`、SPSS の出力から作る `factor_spss.json` は `tests/generate_spss_factor_fixture.R` が生成します (前者は `factor_spss.json` を読みます)。
 
 ```zsh
 cmake -S src-cpp -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+## R の実行環境
+
+SAV の読込と派生列の作成は R が実行します。開発時にアプリが R を起動するときは、`src-r/` を作業ディレクトリにして renv を有効にします。`--vanilla` は使いません (`.Rprofile` が読まれず、renv が有効にならないためです)。
 
 ## 分析手法の追加・編集
 
@@ -51,9 +55,9 @@ ctest --test-dir build --output-on-failure
    - `src/engine.cpp` の `FindMethod` にメソッド名を追加します
    - `CMakeLists.txt` の `sai_core` にソースを追加します
    - `tests/test_<name>.cpp` を追加し、`tests/CMakeLists.txt` の `foreach` に名前を足します。統計の値は SPSS の出力に揃え、参照値と突き合わせます
-   - `docs/methods/<METHOD>.md` に数式と参照元を書きます
+   - `docs/methods/<METHOD>.md` に数式と参照元を書きます。SPSS と違う点や、数値の誤差などの制限もここに書きます
 
-   エンジンは、受け取った列をすべて数値に変換してからメソッドへ渡します。文字列の列 (分散分析の要因など) を使う分析を追加するときは、`engine.cpp` の変更も必要です。数値に変換できなかった値の注記は、エンジンが自動で `n_note` に加えます。
+   エンジンは、受け取った列をすべて数値に変換してからメソッドへ渡し、数値に変換できなかった値の注記を自動で `n_note` に加えます。文字列の列 (分散分析の要因など) を使う分析は、この経路に乗せられません。`engine.cpp` の `reads_text` と同じように分岐して、読み込んだ行 (`Rows`) をそのまま受け取るメソッドにし、数値化する列と、その注記はメソッドが決めます。
 
 2. **Rust** (`src-tauri/`)
    - `services/analysis.rs` の `ENGINE_METHODS` にメソッド名を追加します。追加しないと、エンジンに届きません
@@ -67,4 +71,4 @@ ctest --test-dir build --output-on-failure
    - `onExecute` の第 1 引数には、エンジンへ渡す列を漏れなく指定します (options が参照する列も含める)
    - `analysis/methods/index.ts` の `ANALYSIS_METHODS` に登録します
 
-画面にすでにある分析を C++ に移す場合、メソッド名とオプションが変わらなければ Frontend の変更は不要です。`regression` を移すときは、これを「未対応・未移行のメソッド」の例に使っているテスト (`tests/test_describe.cpp` と `services/analysis.rs`) も差し替えてください。
+画面にすでにある分析を C++ に移す場合、メソッド名とオプションが変わらなければ Frontend の変更は不要です。
