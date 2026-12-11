@@ -93,6 +93,9 @@ Z_{i} = \dfrac{X_{i} - \overline{X}_{N}}{S}
 ```
 $`X_{i}`$ が欠測値であるか $`S \le 0`$ のとき、$`Z_{i}`$ はシステム欠損値とする。
 
+## Precision
+- 暫定平均法は丸め誤差が残る。正確な平均が丸めの境界にあると最後の桁を誤り (3.6875 が "3.688" ではなく "3.687" になる)、左右対称なデータの歪度が 0 ではなく "1.85e-16" のように表示されることがある。
+
 ## References
 - IBM SPSS Statistics 32 Algorithms, "DESCRIPTIVES Algorithms", pp. 364–366.
 - IBM SPSS Statistics 32 Algorithms, "FREQUENCIES Algorithms", pp. 455–458. (Median)
