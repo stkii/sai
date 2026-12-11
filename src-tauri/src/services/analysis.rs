@@ -192,7 +192,7 @@ mod tests {
                        .unwrap_err()
                        .contains("多次元尺度構成法には3つ以上の対象が必要です"));
 
-        assert!(service.run(None, "power", &[], None)
+        assert!(service.run(None, "unknown", &[], None)
                        .unwrap_err()
                        .contains("Rscript"));
     }

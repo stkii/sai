@@ -89,8 +89,8 @@ void RejectsAmbiguousInput() {
     CHECK_EQ(ErrorOf(Request({"x", "x"}, json::array())), "列名が重複しています: x");
     CHECK_EQ(ErrorOf(Request({"x"}, json::array({json::array({1})}))), "セルが文字列ではありません");
     json unsupported = Request({"x"}, rows);
-    unsupported["method"] = "power";
-    CHECK_EQ(ErrorOf(unsupported), "未対応の分析メソッド: power");
+    unsupported["method"] = "unknown";
+    CHECK_EQ(ErrorOf(unsupported), "未対応の分析メソッド: unknown");
 }
 
 }  // namespace
