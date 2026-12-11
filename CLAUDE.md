@@ -51,7 +51,7 @@ Example: If `corr_use` is invalid, silently defaulting to `"all.obs"` alters the
 
 Analysis results must match SPSS. Implement new analyses in the C++ engine (`src-cpp/`) and cover the resulting values with tests in `src-cpp/tests/`.
 
-For methods that still run on R: when an R package's default differs from SPSS, choose the option that reproduces SPSS output (for example, `psych::describe(type = 2)` for skewness/kurtosis, `EFAtools::EFA(type = "SPSS")`), and cover the resulting values with tests in `src-r/tests/testthat/`.
+For methods that still run on R: when an R package's default differs from SPSS, choose the option that reproduces SPSS output, and cover the resulting values with tests in `src-r/tests/testthat/`.
 
 This is a project-wide default, so do not annotate individual call sites with "to match SPSS" comments. When a comment is warranted, state the statistical reason itself (which estimator or formula, and how it differs from the package default) rather than the software being matched.
 
