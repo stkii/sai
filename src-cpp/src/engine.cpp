@@ -12,6 +12,7 @@
 #include "sai/methods/describe.hpp"
 #include "sai/methods/distance.hpp"
 #include "sai/methods/factor.hpp"
+#include "sai/methods/mds.hpp"
 #include "sai/methods/regression.hpp"
 #include "sai/methods/reliability.hpp"
 
@@ -28,6 +29,7 @@ Method FindMethod(const json& name) {
     if (name == "regression") return RunRegression;
     if (name == "factor") return RunFactor;
     if (name == "reliability") return RunReliability;
+    if (name == "mds") return RunMds;
     throw std::runtime_error("未対応の分析メソッド: " +
                              (name.is_string() ? name.get<std::string>() : name.dump()));
 }

@@ -16,6 +16,7 @@ add_library(sai_core STATIC
   src/methods/describe.cpp
   src/methods/distance.cpp
   src/methods/factor.cpp
+  src/methods/mds.cpp
   src/methods/proximity.cpp
   src/methods/regression.cpp
   src/methods/reliability.cpp
@@ -28,6 +29,7 @@ add_library(sai_core STATIC
   src/stats/factor_extraction.cpp
   src/stats/factor_rotation.cpp
   src/stats/matrix.cpp
+  src/stats/mds.cpp
   src/stats/regression.cpp
   src/stats/reliability.cpp
 )

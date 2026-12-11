@@ -840,6 +840,54 @@ reliability_rows <- c(
 write_lines(c("[", paste(reliability_rows, collapse = ",\n"), "]"), "reliability_cases.json")
 cat(sprintf("reliability: %d cases\n", length(reliability_rows)))
 
+# ---- 多次元尺度構成法 (smacof) ------------------------------------------------
+
+# 初期布置と打ち切り条件が C++ の既定と違うので、両方を厳しい条件で最小値まで反復して比べる。
+# 回転と鏡映に依らないように、布置は点間の距離で持つ。
+set.seed(20261213)
+as_rows <- function(m) lapply(seq_len(nrow(m)), function(i) as.list(unname(m[i, ])))
+noisy_distances <- function(n, dim, noise) {
+  d <- as.matrix(dist(matrix(rnorm(n * dim), n, dim)))
+  e <- matrix(rnorm(n * n, 0, noise), n, n)
+  d <- d * exp((e + t(e)) / 2)
+  diag(d) <- 0
+  unname(d)
+}
+mds_reference <- function(name, delta, ndim, type, ties = "secondary") {
+  fit <- function(init) {
+    smacof::mds(delta, ndim = ndim, type = type, ties = ties, init = init,
+                principal = TRUE, eps = 1e-14, itmax = 100000)
+  }
+  # 順序変換は局所解があるため、乱数の初期布置も試して、最も当てはまりのよい解を使う。
+  random <- if (type == "ordinal") {
+    replicate(20, matrix(rnorm(nrow(delta) * ndim), nrow(delta)), simplify = FALSE)
+  }
+  runs <- lapply(c(list("torgerson"), random), fit)
+  res <- runs[[which.min(vapply(runs, function(r) r$stress, numeric(1)))]]
+  to_json(list(name = name, delta = as_rows(delta), ndim = ndim, type = type, ties = ties,
+               stress = res$stress, distances = as_rows(as.matrix(res$confdist))))
+}
+plane <- noisy_distances(12, 2, 0.1)
+solid <- noisy_distances(15, 3, 0.1)
+# 間隔変換は、切片が負になるデータだと smacof (切片の符号は自由) と制約が違う。
+# 距離の 2 乗は、当てはめる直線の切片が正になる。
+curved <- noisy_distances(12, 2, 0.05)^2
+rank_data <- noisy_distances(12, 2, 0.15)
+# 同順位が多いデータ。当てはまりが完全に近いと布置が定まらないので、誤差を大きくする。
+tied <- ceiling(noisy_distances(12, 2, 0.35) * 1.5)
+diag(tied) <- 0
+mds_rows <- c(
+  mds_reference("ratio_2d", plane, 2, "ratio"),
+  mds_reference("ratio_3d", solid, 3, "ratio"),
+  mds_reference("ratio_eurodist", unname(as.matrix(datasets::eurodist)), 2, "ratio"),
+  mds_reference("interval", curved, 2, "interval"),
+  mds_reference("ordinal", rank_data, 2, "ordinal"),
+  mds_reference("ordinal_ties_secondary", tied, 2, "ordinal", "secondary"),
+  mds_reference("ordinal_ties_primary", tied, 2, "ordinal", "primary")
+)
+write_lines(c("[", paste(mds_rows, collapse = ",\n"), "]"), "mds_reference.json")
+cat(sprintf("mds: %d cases\n", length(mds_rows)))
+
 cat(sprintf(
   "fmt_num: %d, coerce: %d, describe: %d, correlation: %d + %d, correlation cases: %d\n",
   length(values), length(strings), length(cases), length(correlation_rows), nrow(grid),

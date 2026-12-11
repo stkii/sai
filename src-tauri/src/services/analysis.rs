@@ -18,7 +18,8 @@ const ENGINE_METHODS: &[&str] = &["describe",
                                   "regression",
                                   "anova",
                                   "factor",
-                                  "reliability"];
+                                  "reliability",
+                                  "mds"];
 
 pub struct AnalysisService {
     cache: Arc<DatasetCache>,
@@ -186,7 +187,12 @@ mod tests {
                             .unwrap();
         assert_eq!(result.sections[0].table.rows[0], ["2", "1"]);
 
-        assert!(service.run(Some(&key), "mds", &["a".into()], None)
+        // 変数が 2 つでは対象が足りず、エンジンのメッセージで失敗する。
+        assert!(service.run(Some(&key), "mds", &["a".into(), "b".into()], None)
+                       .unwrap_err()
+                       .contains("多次元尺度構成法には3つ以上の対象が必要です"));
+
+        assert!(service.run(None, "power", &[], None)
                        .unwrap_err()
                        .contains("Rscript"));
     }
