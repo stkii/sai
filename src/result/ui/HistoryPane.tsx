@@ -67,7 +67,6 @@ function HistoryItem({
           {label}
         </chakra.button>
         <HStack gap={1} align="center">
-          {/* 永続化されない結果 (検出力分析 等) はアプリ再起動で消えることを明示する */}
           {!persisted && (
             <Badge size="xs" variant="surface" colorPalette="orange">
               セッション限り
