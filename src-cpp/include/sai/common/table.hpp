@@ -15,6 +15,10 @@ struct ParsedNumber {
     bool failed;
 };
 
+// 数値を、値を損なわない文字列にする。有効数字 15 桁で、指数表記にしない。
+// 欠測 (NaN) は空文字、無限大は "Inf" / "-Inf"。ParseNumber で読み戻せる。表示用の FormatNumber とは目的が異なる。
+std::string NumberToText(double value);
+
 // 10 進数 (指数表記を含む)・16 進数・Inf / Infinity を受け付ける。
 // NaN と NA は数値として扱わず、読み取りの失敗にする。
 ParsedNumber ParseNumber(std::string_view cell);

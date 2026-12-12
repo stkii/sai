@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "sai/common/table.hpp"
+#include "sai/io/sav.hpp"
 #include "sai/methods/anova.hpp"
 #include "sai/methods/correlation.hpp"
 #include "sai/methods/describe.hpp"
@@ -80,6 +81,8 @@ Rows ParseRows(const json& input) {
 
 nlohmann::json Run(const nlohmann::json& request) {
     if (!request.is_object()) throw std::runtime_error("入力がオブジェクトではありません");
+    // ファイルの読込は分析ではなく、データの行と列を持たない。
+    if (Field(request, "method") == "read_sav") return ReadSav(request.value("options", json::object()).value("path", ""));
     // 分散分析は要因の文字列をそのまま使うため、数値化した列ではなく読み込んだ行を受け取る。
     const bool reads_text = Field(request, "method") == "anova";
     const Method method = reads_text ? nullptr : FindMethod(Field(request, "method"));

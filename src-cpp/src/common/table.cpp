@@ -1,9 +1,12 @@
 #include "sai/common/table.hpp"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <stdexcept>
 
 namespace sai {
 namespace {
@@ -148,6 +151,50 @@ std::string MergeNotes(const std::vector<std::string>& notes) {
         merged += note;
     }
     return merged;
+}
+
+std::string NumberToText(double value) {
+    if (std::isnan(value)) return "";
+    if (std::isinf(value)) return value < 0 ? "-Inf" : "Inf";
+    if (value == 0) return "0";
+
+    // 有効数字 15 桁へ丸めた "d.ddd…e±x" から、有効な桁 (末尾の 0 を除く) と指数を求める。
+    constexpr std::size_t kSignificantDigits = 15;
+    // 符号、仮数 (小数点を含めて 16 文字)、"e"、指数の符号と 3 桁で、最大 22 文字。
+    constexpr std::size_t kScientificChars = 32;
+    std::array<char, kScientificChars> buffer{};
+    const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value,
+                                         std::chars_format::scientific, kSignificantDigits - 1);
+    if (converted.ec != std::errc{}) throw std::length_error("数値を文字列にできません");
+    std::string_view text(buffer.data(), static_cast<std::size_t>(converted.ptr - buffer.data()));
+    const bool negative = text.front() == '-';
+    if (negative) text.remove_prefix(1);
+
+    const std::size_t e = text.find('e');
+    std::string digits(1, text.front());
+    digits.append(text.substr(2, e - 2));
+    while (digits.size() > 1 && digits.back() == '0') digits.pop_back();
+    const auto exponent =
+        static_cast<std::ptrdiff_t>(std::strtol(std::string(text.substr(e + 1)).c_str(), nullptr, 10));
+    const std::string sign = negative ? "-" : "";
+
+    // 正規化できない微小な値は、固定小数点にすると桁が膨大になるため、指数表記のままにする。
+    if (std::fpclassify(value) == FP_SUBNORMAL) {
+        std::string mantissa = digits.substr(0, 1);
+        if (digits.size() > 1) mantissa += "." + digits.substr(1);
+        return sign + mantissa + "e" + (exponent < 0 ? "-" : "+") + std::to_string(std::abs(exponent));
+    }
+
+    // 固定小数点。小数部の桁数は有効な桁から決め、整数部は桁数が足りなくても 0 で埋めず、値そのものの桁を出す。
+    const auto digit_count = static_cast<std::ptrdiff_t>(digits.size());
+    const std::ptrdiff_t decimals = std::max<std::ptrdiff_t>(0, digit_count - exponent - 1);
+    // 最長は、正規化できる最小の値 (2.2e-308) の "0." と小数 322 桁で 324 文字。最大の値 (1.8e308) は整数部が 309 桁。
+    constexpr std::size_t kFixedChars = 340;
+    std::array<char, kFixedChars> fixed{};
+    const auto printed = std::to_chars(fixed.data(), fixed.data() + fixed.size(), std::fabs(value),
+                                       std::chars_format::fixed, static_cast<std::size_t>(decimals));
+    if (printed.ec != std::errc{}) throw std::length_error("数値を文字列にできません");
+    return sign + std::string(fixed.data(), printed.ptr);
 }
 
 }  // namespace sai
