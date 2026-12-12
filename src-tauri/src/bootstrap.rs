@@ -24,9 +24,10 @@ impl AppState {
                -> Self {
         let cache = Arc::new(DatasetCache::new());
         let history_store = Arc::new(HistoryStore::new(history_path));
-        Self { dataset: Arc::new(DatasetService::new(cache.clone(),
-                                                     SavReader::new(r_dir.join("read_sav.R")),
-                                                     Transformer::new(r_dir.join("transform.R")))),
+        Self { dataset:
+                   Arc::new(DatasetService::new(cache.clone(),
+                                                SavReader::new(EngineRunner::new(engine_path.clone())),
+                                                Transformer::new(r_dir.join("transform.R")))),
                analysis: Arc::new(AnalysisService::new(cache,
                                                        EngineRunner::new(engine_path),
                                                        RRunner::new(r_dir.join("cli.R")))),

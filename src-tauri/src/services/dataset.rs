@@ -310,7 +310,7 @@ mod tests {
                      ParsedTable { headers: vec!["q".into()],
                                    rows: vec![vec!["1".into()], vec!["5".into()]] });
         let service = Arc::new(DatasetService::new(cache.clone(),
-                                                   SavReader::new(directory.join("read_sav.R")),
+                                                   SavReader::new(crate::infra::engine::runner::EngineRunner::new(crate::infra::engine::runner::engine_path(true).unwrap())),
                                                    Transformer::new(directory.join("transform.R"))));
         let start = Arc::new(Barrier::new(2));
         let jobs: Vec<_> = ["reverse_a", "reverse_b"].into_iter()

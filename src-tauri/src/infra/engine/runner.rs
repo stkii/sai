@@ -1,4 +1,7 @@
-use std::path::PathBuf;
+use std::path::{
+    Path,
+    PathBuf,
+};
 use std::process::Command;
 
 use serde_json::{
@@ -13,6 +16,7 @@ use crate::models::{
 };
 
 /// C++ の分析エンジン (src-cpp/) を子プロセスとして実行する。
+#[derive(Clone)]
 pub struct EngineRunner {
     engine_path: PathBuf,
 }
@@ -40,6 +44,25 @@ impl EngineRunner {
                                  "分析エンジンの起動失敗")?;
         serde_json::from_str::<AnalysisResult>(&body)
             .map_err(|e| format!("分析エンジン出力 JSON のパース失敗: {e}\n--- raw ---\n{body}"))
+    }
+}
+
+impl EngineRunner {
+    /// SPSS (.sav) を読み、全セルを文字列にした表を返す。
+    pub fn read_sav(&self,
+                    path: &Path)
+                    -> Result<ParsedTable, String> {
+        let input = json!({
+            "method": "read_sav",
+            "options": { "path": path.to_string_lossy() },
+        });
+
+        let body = exchange_json(Command::new(&self.engine_path),
+                                 &input,
+                                 "SPSS ファイルの読込",
+                                 "分析エンジンの起動失敗")?;
+        serde_json::from_str::<ParsedTable>(&body)
+            .map_err(|e| format!("SPSS 読込結果のパース失敗: {e}\n--- raw ---\n{body}"))
     }
 }
 

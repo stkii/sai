@@ -144,7 +144,6 @@ mod tests {
     #[ignore = "pnpm prepare:r と R 本体が必要"]
     fn bundled_runtime_runs_after_relocation() {
         use crate::infra::r::transformer::Transformer;
-        use crate::infra::reader::spss::SavReader;
         use std::collections::HashMap;
 
         fn copy_tree(source: &Path,
@@ -190,22 +189,5 @@ mod tests {
                                                                     5.0)
                                                            .unwrap();
         assert_eq!(reversed.columns["x"], vec!["5", "3"]);
-
-        let sav_path = temporary.path().join("data.sav");
-        let fixture_script = directory.join("fixture.R");
-        std::fs::write(
-                       &fixture_script,
-                       r#"
-            args <- commandArgs(trailingOnly = TRUE)
-            input <- jsonlite::fromJSON(args[1])
-            haven::write_sav(data.frame(x = c(1, NA, 3)), input$path)
-            writeLines("{}", args[2])
-        "#,
-        ).unwrap();
-        run_rscript(&fixture_script, &json!({"path": sav_path})).unwrap();
-        let table = SavReader::new(directory.join("read_sav.R")).read(&sav_path)
-                                                                .unwrap();
-        assert_eq!(table.headers, vec!["x"]);
-        assert_eq!(table.rows, vec![vec!["1"], vec![""], vec!["3"]]);
     }
 }
