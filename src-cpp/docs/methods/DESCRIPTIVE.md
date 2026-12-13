@@ -36,19 +36,12 @@
 ```
 である。
 
-### Standard Error of the Mean
-
-```math
-S_{\overline{X}} = \dfrac{S}{\sqrt{N}}
-```
-
-### Minimum, Maximum, Sum
+### Minimum, Maximum
 
 ```math
 \begin{align*}
   \mathrm{Minimum} &= \min_{j}X_{j} \\[8pt]
-  \mathrm{Maximum} &= \max_{j}X_{j} \\[8pt]
-  \mathrm{Sum} &= N\overline{X}_{N}
+  \mathrm{Maximum} &= \max_{j}X_{j}
 \end{align*}
 ```
 
@@ -65,33 +58,20 @@ S_{\overline{X}} = \dfrac{S}{\sqrt{N}}
 $`N = 1`$ のとき、中央値は $`X_{(1)}`$ とする。区間の探索 (順位を超える累積度数をもつ値を探す) は $`N = 1`$ を扱えないため、この値は上の閉じた式による。
 
 ## Skewness
-歪度 $`g_{1}`$ とその標準誤差 $`se(g_{1})`$ は
+歪度 $`g_{1}`$ は
 
 ```math
-\begin{align*}
-  g_{1} &= \dfrac{NM^{3}_{N}}{(N-1)(N-2)S^{3}} \\[8pt]
-  se(g_{1}) &= \sqrt{\dfrac{6N(N-1)}{(N-2)(N+1)(N+3)}}
-\end{align*}
+g_{1} = \dfrac{NM^{3}_{N}}{(N-1)(N-2)S^{3}}
 ```
-である。$`N \le 2`$ あるいは $`S^{2} < 10^{-20}`$ のとき、$`g_{1}`$ と $`se(g_{1})`$ は計算しない。
+である。$`N \le 2`$ あるいは $`S^{2} < 10^{-20}`$ のとき、$`g_{1}`$ は計算しない。
 
 ## Kurtosis
-尖度 $`g_{2}`$ (Bliss, 1967, p. 144) とその標準誤差 $`se(g_{2})`$ は
+尖度 $`g_{2}`$ (Bliss, 1967, p. 144) は
 
 ```math
-\begin{align*}
-  g_{2} &= \dfrac{N(N+1)M^{4}_{N} - 3M^{2}_{N}M^{2}_{N}(N-1)}{(N-1)(N-2)(N-3)S^{4}} \\[8pt]
-  se(g_{2}) &= \sqrt{\dfrac{4(N^{2}-1)\,se(g_{1})^{2}}{(N-3)(N+5)}}
-\end{align*}
+g_{2} = \dfrac{N(N+1)M^{4}_{N} - 3M^{2}_{N}M^{2}_{N}(N-1)}{(N-1)(N-2)(N-3)S^{4}}
 ```
-である。$`N \le 3`$ あるいは $`S^{2} < 10^{-20}`$ のとき、$`g_{2}`$ と $`se(g_{2})`$ は計算しない。
-
-## Z-Scores
-
-```math
-Z_{i} = \dfrac{X_{i} - \overline{X}_{N}}{S}
-```
-$`X_{i}`$ が欠測値であるか $`S \le 0`$ のとき、$`Z_{i}`$ はシステム欠損値とする。
+である。$`N \le 3`$ あるいは $`S^{2} < 10^{-20}`$ のとき、$`g_{2}`$ は計算しない。
 
 ## Precision
 - 暫定平均法は丸め誤差が残る。正確な平均が丸めの境界にあると最後の桁を誤り (3.6875 が "3.688" ではなく "3.687" になる)、左右対称なデータの歪度が 0 ではなく "1.85e-16" のように表示されることがある。
