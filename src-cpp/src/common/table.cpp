@@ -1,12 +1,11 @@
 #include "sai/common/table.hpp"
 
 #include <algorithm>
-#include <array>
-#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <limits>
-#include <stdexcept>
+#include <locale>
+#include <sstream>
 
 namespace sai {
 namespace {
@@ -74,6 +73,17 @@ bool IsNumberSyntax(std::string_view text) {
     // 小数点で始まる指数表記 (".5" は可、".e3" は不可) は digits の確認で除かれる。
     i = SkipExponent(text, i, hex ? 'p' : 'e');
     return i == text.size();
+}
+
+// 浮動小数点の std::to_chars は、配布版が対象にする古い macOS では使えないため、ストリームで整形する。
+// 小数点がロケールで変わらないように、classic ロケールを指定する。
+std::string Formatted(double value, std::ios_base::fmtflags notation, std::ptrdiff_t precision) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out.setf(notation, std::ios_base::floatfield);
+    out.precision(static_cast<std::streamsize>(precision));
+    out << value;
+    return out.str();
 }
 
 }  // namespace
@@ -160,13 +170,8 @@ std::string NumberToText(double value) {
 
     // 有効数字 15 桁へ丸めた "d.ddd…e±x" から、有効な桁 (末尾の 0 を除く) と指数を求める。
     constexpr std::size_t kSignificantDigits = 15;
-    // 符号、仮数 (小数点を含めて 16 文字)、"e"、指数の符号と 3 桁で、最大 22 文字。
-    constexpr std::size_t kScientificChars = 32;
-    std::array<char, kScientificChars> buffer{};
-    const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value,
-                                         std::chars_format::scientific, kSignificantDigits - 1);
-    if (converted.ec != std::errc{}) throw std::length_error("数値を文字列にできません");
-    std::string_view text(buffer.data(), static_cast<std::size_t>(converted.ptr - buffer.data()));
+    const std::string scientific = Formatted(value, std::ios_base::scientific, kSignificantDigits - 1);
+    std::string_view text = scientific;
     const bool negative = text.front() == '-';
     if (negative) text.remove_prefix(1);
 
@@ -188,13 +193,7 @@ std::string NumberToText(double value) {
     // 固定小数点。小数部の桁数は有効な桁から決め、整数部は桁数が足りなくても 0 で埋めず、値そのものの桁を出す。
     const auto digit_count = static_cast<std::ptrdiff_t>(digits.size());
     const std::ptrdiff_t decimals = std::max<std::ptrdiff_t>(0, digit_count - exponent - 1);
-    // 最長は、正規化できる最小の値 (2.2e-308) の "0." と小数 322 桁で 324 文字。最大の値 (1.8e308) は整数部が 309 桁。
-    constexpr std::size_t kFixedChars = 340;
-    std::array<char, kFixedChars> fixed{};
-    const auto printed = std::to_chars(fixed.data(), fixed.data() + fixed.size(), std::fabs(value),
-                                       std::chars_format::fixed, static_cast<std::size_t>(decimals));
-    if (printed.ec != std::errc{}) throw std::length_error("数値を文字列にできません");
-    return sign + std::string(fixed.data(), printed.ptr);
+    return sign + Formatted(std::fabs(value), std::ios_base::fixed, decimals);
 }
 
 }  // namespace sai
