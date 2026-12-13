@@ -16,7 +16,7 @@ use wait_timeout::ChildExt;
 const TIMEOUT: Duration = Duration::from_secs(120);
 
 /// `command` の末尾に `<input.json> <output.json>` を足して実行し、output.json の中身を返す。
-/// R スクリプトと C++ エンジンが共有する受け渡し規約。`label` はエラーメッセージの主語。
+/// 分析エンジンとの受け渡し規約。`label` はエラーメッセージの主語。
 pub fn exchange_json(mut command: Command,
                      input: &Value,
                      label: &str,

@@ -18,10 +18,8 @@ pub fn run() {
                                         .app_local_data_dir()
                                         .map_err(|e| format!("ローカルデータディレクトリの解決失敗: {e}"))?;
                                  let history_path = data_dir.join("history.jsonl");
-                                 let r_dir = infra::r::runner::script_directory(&app.path().resource_dir()?,
-                                                                                tauri::is_dev());
                                  let engine_path = infra::engine::runner::engine_path(tauri::is_dev())?;
-                                 app.manage(AppState::new(history_path, engine_path, r_dir));
+                                 app.manage(AppState::new(history_path, engine_path));
                                  Ok(())
                              })
                              .invoke_handler(tauri::generate_handler![commands::dataset::get_sheets,

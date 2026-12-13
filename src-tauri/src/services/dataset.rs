@@ -52,7 +52,7 @@ pub struct DatasetService {
     cache: Arc<DatasetCache>,
     sav_reader: SavReader,
     transformer: Transformer,
-    // 非同期コマンド同士の書込み競合を防ぐ。R の計算中も読取りは妨げない。
+    // 非同期コマンド同士の書込み競合を防ぐ。変換の計算中も読取りは妨げない。
     write_lock: Mutex<()>,
 }
 
