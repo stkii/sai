@@ -4,35 +4,21 @@ use serde_json::Value;
 
 use crate::infra::cache::dataset_cache::DatasetCache;
 use crate::infra::engine::runner::EngineRunner;
-use crate::infra::r::runner::RRunner;
 use crate::models::{
     AnalysisResult,
     ParsedTable,
 };
 
-/// C++ エンジンへ移行済みのメソッド。ここにないものは R が実行する。
-/// エンジンの失敗を R で代替することはしない (利用者に見えないまま計算の実装が替わる)。
-const ENGINE_METHODS: &[&str] = &["describe",
-                                  "correlation",
-                                  "distance",
-                                  "regression",
-                                  "anova",
-                                  "factor",
-                                  "reliability",
-                                  "mds"];
-
 pub struct AnalysisService {
     cache: Arc<DatasetCache>,
     engine: EngineRunner,
-    r: RRunner,
 }
 
 impl AnalysisService {
     pub fn new(cache: Arc<DatasetCache>,
-               engine: EngineRunner,
-               r: RRunner)
+               engine: EngineRunner)
                -> Self {
-        Self { cache, engine, r }
+        Self { cache, engine }
     }
 
     pub fn run(&self,
@@ -57,11 +43,7 @@ impl AnalysisService {
             None => empty_table(),
         };
 
-        if ENGINE_METHODS.contains(&method) {
-            self.engine.run(method, &table, options)
-        } else {
-            self.r.run(method, &table, options)
-        }
+        self.engine.run(method, &table, options)
     }
 }
 
@@ -100,22 +82,17 @@ fn project_columns(table: &ParsedTable,
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use serde_json::json;
 
     use super::*;
     use crate::infra::engine::runner::engine_path;
 
     #[test]
-    fn migrated_methods_run_on_the_engine_without_r() {
+    fn methods_run_on_the_engine() {
         let cache = Arc::new(DatasetCache::new());
         let key = "test".to_string();
         cache.insert(key.clone(), table());
-        // R 側は存在しない場所を指すため、R に振り分けられると失敗する。
-        let service = AnalysisService::new(cache,
-                                           EngineRunner::new(engine_path(true).unwrap()),
-                                           RRunner::new(PathBuf::from("/nonexistent/cli.R")));
+        let service = AnalysisService::new(cache, EngineRunner::new(engine_path(true).unwrap()));
         let result = service.run(Some(&key),
                                  "describe",
                                  &["a".into()],
@@ -194,7 +171,7 @@ mod tests {
 
         assert!(service.run(None, "unknown", &[], None)
                        .unwrap_err()
-                       .contains("Rscript"));
+                       .contains("未対応の分析メソッド: unknown"));
     }
 
     fn table() -> ParsedTable {

@@ -44,7 +44,7 @@ pub struct AnalysisResult {
     pub sections: Vec<AnalysisSection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub n: Option<usize>,
-    // R の snake_case を受け取り、画面と履歴へは従来どおり camelCase で渡す。
+    // エンジンの snake_case を受け取り、画面と履歴へは camelCase で渡す。
     #[serde(alias = "n_note", skip_serializing_if = "Option::is_none")]
     pub n_note: Option<String>,
 }
@@ -61,7 +61,7 @@ pub struct VariableSpec {
     pub scale_max: f64,
 }
 
-/// transform.R の出力。列名は入力キー (元の列名) のまま返る。
+/// 派生列の計算結果。列名は入力キー (元の列名) のまま返る。
 #[derive(Debug, Clone, Deserialize)]
 pub struct TransformResult {
     pub columns: HashMap<String, Vec<String>>,

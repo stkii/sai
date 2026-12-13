@@ -25,19 +25,15 @@ cargo clippy --fix
 
 ## C++ 分析エンジン
 
-記述統計、相関、距離、回帰、分散分析、因子分析、信頼性、多次元尺度構成法は C++ のエンジン (`src-cpp/`) が実行します。ビルドには CMake 3.20 以上と C++20 のコンパイラが必要です。アプリのビルド (`cargo build` / `pnpm start` / `pnpm tauri build`) では `src-tauri/build.rs` がエンジンもビルドします。CMake の場所は環境変数 `CMAKE` で指定できます。
+分析、SPSS ファイルの読込、派生列の作成は C++ のエンジン (`src-cpp/`) が実行します。ビルドには CMake 3.20 以上と C++20 のコンパイラが必要です。アプリのビルド (`cargo build` / `pnpm start` / `pnpm tauri build`) では `src-tauri/build.rs` がエンジンもビルドします。CMake の場所は環境変数 `CMAKE` で指定できます。
 
-エンジン単体のテストは、リポジトリルートから次のように実行します。期待値は `src-cpp/tests/fixtures/` に固定しています。R の出力から作る期待値は `tests/generate_r_fixtures.R`、SPSS の出力から作る `factor_spss.json` は `tests/generate_spss_factor_fixture.R` が生成します (前者は `factor_spss.json` を読みます)。
+エンジン単体のテストは、リポジトリルートから次のように実行します。期待値は `src-cpp/tests/fixtures/` に固定しています。期待値を作り直すスクリプトはありません。大部分は、削除した R の実装の出力から作りました。`factor_spss.json` は SPSS の出力 (R の EFAtools が同梱するデータ) から作りました。
 
 ```zsh
 cmake -S src-cpp -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
-
-## R の実行環境
-
-SAV の読込と派生列の作成は R が実行します。開発時にアプリが R を起動するときは、`src-r/` を作業ディレクトリにして renv を有効にします。`--vanilla` は使いません (`.Rprofile` が読まれず、renv が有効にならないためです)。
 
 ## 分析手法の追加・編集
 
@@ -60,8 +56,7 @@ SAV の読込と派生列の作成は R が実行します。開発時にアプ�
    エンジンは、受け取った列をすべて数値に変換してからメソッドへ渡し、数値に変換できなかった値の注記を自動で `n_note` に加えます。文字列の列 (分散分析の要因など) を使う分析は、この経路に乗せられません。`engine.cpp` の `reads_text` と同じように分岐して、読み込んだ行 (`Rows`) をそのまま受け取るメソッドにし、数値化する列と、その注記はメソッドが決めます。
 
 2. **Rust** (`src-tauri/`)
-   - `services/analysis.rs` の `ENGINE_METHODS` にメソッド名を追加します。追加しないと、エンジンに届きません
-   - 同じファイルのテストに、エンジンで実行されることの確認を足します
+   - メソッドごとの登録は不要です。`services/analysis.rs` のテストに、エンジンで実行されることの確認を足します
 
 3. **Frontend** (`src/`)
    - `shared/types/index.ts` の `Method` union にキーを追加します
@@ -70,5 +65,3 @@ SAV の読込と派生列の作成は R が実行します。開発時にアプ�
    - `analysis/methods/<method>/index.tsx` で `defineMethod<'<method>', XxxOptions>({...})` を組み立てて export します (`result.tsx` はカスタム表示が必要な場合のみ)
    - `onExecute` の第 1 引数には、エンジンへ渡す列を漏れなく指定します (options が参照する列も含める)
    - `analysis/methods/index.ts` の `ANALYSIS_METHODS` に登録します
-
-画面にすでにある分析を C++ に移す場合、メソッド名とオプションが変わらなければ Frontend の変更は不要です。

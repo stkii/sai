@@ -39,8 +39,8 @@ const LAYOUT_OPTIONS: Choice<DataLayout>[] = [
 
 const DEFAULT_FACTOR_NAME = '条件';
 
-// R へ射影する列。options が参照する列 (subject / conditions) を漏らさないよう
-// 1 箇所で導出する。射影されない列は R 側に存在せずエラーになる。
+// 分析エンジンへ射影する列。options が参照する列 (subject / conditions) を漏らさないよう
+// 1 箇所で導出する。射影されない列はエンジンに届かずエラーになる。
 function anovaColumns(o: AnovaOptions): string[] {
   if (o.dataLayout === 'wide') return o.conditions ?? [];
   return [o.dependent ?? '', ...(o.factors ?? []), ...(o.subject ? [o.subject] : [])].filter(

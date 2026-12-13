@@ -14,7 +14,6 @@ node_modules/
 
 # Developing
 .dev/
-src-r/data/
 
 # Docs
 docs/llms-txt/
@@ -29,7 +28,6 @@ pnpm-debug.log*
 
 # macOS system files
 .DS_Store
-.Rproj.user
 .positai
 
 # Skills

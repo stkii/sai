@@ -11,7 +11,7 @@ use std::sync::{
 use uuid::Uuid;
 
 use crate::infra::cache::dataset_cache::DatasetCache;
-use crate::infra::r::transformer::Transformer;
+use crate::infra::engine::transformer::Transformer;
 use crate::infra::reader::spss::SavReader;
 use crate::infra::reader::{
     csv as csv_reader,
@@ -52,7 +52,7 @@ pub struct DatasetService {
     cache: Arc<DatasetCache>,
     sav_reader: SavReader,
     transformer: Transformer,
-    // 非同期コマンド同士の書込み競合を防ぐ。R の計算中も読取りは妨げない。
+    // 非同期コマンド同士の書込み競合を防ぐ。変換の計算中も読取りは妨げない。
     write_lock: Mutex<()>,
 }
 
@@ -141,7 +141,7 @@ impl DatasetService {
                 .map(|(name, &i)| (name.clone(), table.rows.iter().map(|r| r[i].clone()).collect()))
                 .collect();
 
-        // 範囲外の値があれば R がエラーを返す。キャッシュはここまで触らないため、
+        // 範囲外の値があれば分析エンジンがエラーを返す。キャッシュはここまで触らないため、
         // 失敗しても列が中途半端に増えた状態にはならない
         let transformed = self.transformer
                               .reverse(&columns, spec.scale_min, spec.scale_max)?;
@@ -299,19 +299,22 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "導入済みの R パッケージが必要"]
     fn concurrent_variable_creation_keeps_both_changes() {
         use super::*;
+        use crate::infra::engine::runner::{
+            EngineRunner,
+            engine_path,
+        };
         use std::sync::Barrier;
 
-        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-r");
+        let engine = EngineRunner::new(engine_path(true).unwrap());
         let cache = Arc::new(DatasetCache::new());
         cache.insert("data".into(),
                      ParsedTable { headers: vec!["q".into()],
                                    rows: vec![vec!["1".into()], vec!["5".into()]] });
         let service = Arc::new(DatasetService::new(cache.clone(),
-                                                   SavReader::new(directory.join("read_sav.R")),
-                                                   Transformer::new(directory.join("transform.R"))));
+                                                   SavReader::new(engine.clone()),
+                                                   Transformer::new(engine)));
         let start = Arc::new(Barrier::new(2));
         let jobs: Vec<_> = ["reverse_a", "reverse_b"].into_iter()
                                                      .map(|name| {

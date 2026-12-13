@@ -30,9 +30,9 @@ It allows users to perform data analysis through point-and-click operations with
   - Ensure exception safety with `noexcept`.
   - Prefer `constexpr` over `#define` whenever possible.
   - Prefer unnamed namespaces over `static`.
-  - Do not use `int`, except for the standard `main` return type and its `argc` parameter.
+  - Prefer `std::size_t` and fixed-width types over `int`. `int` is allowed where an API requires it (`main` and `argc`, ReadStat callbacks, C library functions), for small local values such as signs and digit counts, and in tests.
   - Do not use `using namespace std`.
-  - Do not include C standard library headers.
+  - Do not include the C forms of standard headers (`<math.h>`, `<stdio.h>`); use the C++ forms (`<cmath>`, `<cstdio>`). Headers of third-party C libraries are exempt.
   - Do not include `bits/stdc++.h`.
   - Do not use C-style casts.
   - Do not use magic numbers.
@@ -45,15 +45,13 @@ It allows users to perform data analysis through point-and-click operations with
 
 Do not implement fallbacks or logic that change a user's analysis results in a way the user did not intend, or without explicit notification.
 
-Example: If `corr_use` is invalid, silently defaulting to `"all.obs"` alters the analysis without user awareness and is prohibited.
+Example: If `na` (missing-value handling) is invalid, silently defaulting to `"complete.obs"` alters the analysis without user awareness and is prohibited.
 
 ## Statistical Output Policy
 
 Analysis results must match SPSS. Implement new analyses in the C++ engine (`src-cpp/`) and cover the resulting values with tests in `src-cpp/tests/`.
 
-For methods that still run on R: when an R package's default differs from SPSS, choose the option that reproduces SPSS output, and cover the resulting values with tests in `src-r/tests/testthat/`.
-
-This is a project-wide default, so do not annotate individual call sites with "to match SPSS" comments. When a comment is warranted, state the statistical reason itself (which estimator or formula, and how it differs from the package default) rather than the software being matched.
+This is a project-wide default, so do not annotate individual call sites with "to match SPSS" comments. When a comment is warranted, state the statistical reason itself (which estimator or formula, and how it differs from other common definitions) rather than the software being matched.
 
 ## Agent Communication Policy
 
