@@ -16,7 +16,7 @@ use crate::models::{
 };
 
 /// R スクリプトを `<input.json> <output.json>` の受け渡し規約で実行し、
-/// output.json の中身を返す。cli.R / read_sav.R / transform.R が共有する配管。
+/// output.json の中身を返す。cli.R が使う配管。
 pub fn run_rscript(script_path: &Path,
                    input: &Value)
                    -> Result<String, String> {
@@ -143,9 +143,6 @@ mod tests {
     #[test]
     #[ignore = "pnpm prepare:r と R 本体が必要"]
     fn bundled_runtime_runs_after_relocation() {
-        use crate::infra::r::transformer::Transformer;
-        use std::collections::HashMap;
-
         fn copy_tree(source: &Path,
                      destination: &Path) {
             std::fs::create_dir_all(destination).unwrap();
@@ -180,14 +177,5 @@ mod tests {
                                                                json!({}))
                                                           .unwrap();
         assert!(result.n_note.unwrap().contains("数値に変換できない値"));
-
-        let reversed =
-            Transformer::new(directory.join("transform.R")).reverse(&HashMap::from([("x".into(),
-                                                                                     vec!["1".into(),
-                                                                                          "3".into()])]),
-                                                                    1.0,
-                                                                    5.0)
-                                                           .unwrap();
-        assert_eq!(reversed.columns["x"], vec!["5", "3"]);
     }
 }

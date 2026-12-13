@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use crate::infra::cache::dataset_cache::DatasetCache;
 use crate::infra::engine::runner::EngineRunner;
+use crate::infra::engine::transformer::Transformer;
 use crate::infra::r::runner::RRunner;
-use crate::infra::r::transformer::Transformer;
 use crate::infra::reader::spss::SavReader;
 use crate::infra::store::history_store::HistoryStore;
 use crate::services::analysis::AnalysisService;
@@ -27,7 +27,7 @@ impl AppState {
         Self { dataset:
                    Arc::new(DatasetService::new(cache.clone(),
                                                 SavReader::new(EngineRunner::new(engine_path.clone())),
-                                                Transformer::new(r_dir.join("transform.R")))),
+                                                Transformer::new(EngineRunner::new(engine_path.clone())))),
                analysis: Arc::new(AnalysisService::new(cache,
                                                        EngineRunner::new(engine_path),
                                                        RRunner::new(r_dir.join("cli.R")))),

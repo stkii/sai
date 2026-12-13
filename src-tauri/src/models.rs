@@ -61,7 +61,7 @@ pub struct VariableSpec {
     pub scale_max: f64,
 }
 
-/// transform.R の出力。列名は入力キー (元の列名) のまま返る。
+/// 派生列の計算結果。列名は入力キー (元の列名) のまま返る。
 #[derive(Debug, Clone, Deserialize)]
 pub struct TransformResult {
     pub columns: HashMap<String, Vec<String>>,
