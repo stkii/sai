@@ -73,7 +73,7 @@ export function FactorModal({ headers, busy, onCancel, onExecute }: ModalProps<F
   const [na, setNa] = useState<NaMode>('complete.obs');
   const [sortByFactor, setSortByFactor] = useState(false);
 
-  // 固有値に基づく場合は R が因子数を決めるため、空欄でも実行できる
+  // 固有値に基づく場合は分析エンジンが因子数を決めるため、空欄でも実行できる
   const invalidNfactors = mode === 'fixed' && (nfactors === undefined || nfactors < 1);
 
   function handleSubmit() {

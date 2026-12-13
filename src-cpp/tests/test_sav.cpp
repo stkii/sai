@@ -95,7 +95,7 @@ json WithoutPaddingSpaces(json rows) {
     return rows;
 }
 
-// 期待値は、R 実装 (read_sav.R) の出力。.sav と同じ名前の .json と比べる。
+// 期待値は、削除した R の読込の出力を固定したもの。.sav と同じ名前の .json と比べる。
 void TestAgainstR() {
     std::size_t checked = 0;
     for (const auto& entry : fs::directory_iterator(kSavDirectory)) {
