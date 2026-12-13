@@ -16,6 +16,7 @@
 #include "sai/methods/mds.hpp"
 #include "sai/methods/regression.hpp"
 #include "sai/methods/reliability.hpp"
+#include "sai/transform/reverse.hpp"
 
 namespace sai {
 namespace {
@@ -83,6 +84,8 @@ nlohmann::json Run(const nlohmann::json& request) {
     if (!request.is_object()) throw std::runtime_error("入力がオブジェクトではありません");
     // ファイルの読込は分析ではなく、データの行と列を持たない。
     if (Field(request, "method") == "read_sav") return ReadSav(request.value("options", json::object()).value("path", ""));
+    // 派生列の作成も分析ではなく、列ごとの値を返す。
+    if (Field(request, "method") == "reverse_items") return ReverseItems(request.value("options", json::object()));
     // 分散分析は要因の文字列をそのまま使うため、数値化した列ではなく読み込んだ行を受け取る。
     const bool reads_text = Field(request, "method") == "anova";
     const Method method = reads_text ? nullptr : FindMethod(Field(request, "method"));

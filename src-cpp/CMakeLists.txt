@@ -66,6 +66,7 @@ add_library(sai_core STATIC
   src/stats/mds.cpp
   src/stats/regression.cpp
   src/stats/reliability.cpp
+  src/transform/reverse.cpp
 )
 target_include_directories(sai_core PUBLIC include)
 target_include_directories(sai_core SYSTEM PUBLIC external)
